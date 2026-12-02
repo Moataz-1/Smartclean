@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace Smartclean.core.Interfaces
 {
-    public interface ICategoryRepositry: IGenericRepositry<Category>
+    public interface ICategoryRepositry: IGenericRepository<Category>
     {
         //for futur method
     }

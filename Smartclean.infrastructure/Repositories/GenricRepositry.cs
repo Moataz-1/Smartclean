@@ -5,7 +5,7 @@ using System.Linq.Expressions;
 
 namespace Smartclean.infrastructure.Repositories
 {
-    public class GenricRepositry<T> : IGenericRepositry<T> where T : class
+    public class GenricRepositry<T> : IGenericRepository<T> where T : class
     {
         private readonly AppDbContext _context;
         public GenricRepositry(AppDbContext context)

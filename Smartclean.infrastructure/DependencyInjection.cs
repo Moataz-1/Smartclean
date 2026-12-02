@@ -24,7 +24,7 @@ namespace Smartclean.infrastructure
             this IServiceCollection services,
             IConfiguration configuration)
         {
-            services.AddScoped(typeof(IGenericRepositry<>), typeof(GenricRepositry<>));
+            services.AddScoped(typeof(IGenericRepository<>), typeof(GenricRepositry<>));
 
             services.AddScoped<IAuth, AuthRepository>();
             services.AddScoped<ICustomerBasketRepositry, CustomerBasketRepositry>();

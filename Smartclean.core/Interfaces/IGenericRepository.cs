@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace Smartclean.core.Interfaces
 {
-    public interface IGenericRepositry<T> where T : class
+    public interface IGenericRepository<T> where T : class
     {
         Task<IReadOnlyList<T>> GetAllAsync();
         Task<IReadOnlyList<T>> GetAllAsync(params Expression<Func<T, object>>[] include);

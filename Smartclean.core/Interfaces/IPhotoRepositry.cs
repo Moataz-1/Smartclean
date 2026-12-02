@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace Smartclean.core.Interfaces
 {
-    public interface IPhotoRepositry: IGenericRepositry<Photo>
+    public interface IPhotoRepositry: IGenericRepository<Photo>
     {
         //for Future
     }
