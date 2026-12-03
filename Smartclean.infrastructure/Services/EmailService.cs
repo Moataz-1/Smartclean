@@ -28,7 +28,7 @@ namespace Smartclean.infrastructure.Services
                 try
                 {
                     await smtp.ConnectAsync(
-                        _configuration["EmailSettings:smtp"], 
+                        _configuration["EmailSettings:smtp"],
                         int.Parse(_configuration["EmailSettings:Port"]), true);
                     await smtp.AuthenticateAsync(
                         _configuration["EmailSettings:userName"],
@@ -36,15 +36,12 @@ namespace Smartclean.infrastructure.Services
 
                     await smtp.SendAsync(message);
                 }
-                catch (Exception ex)
-                {
-
-                    throw;
-                }
                 finally
                 {
-                    smtp.Disconnect(true);
-                    smtp.Dispose();
+                    if (smtp.IsConnected)
+                    {
+                        await smtp.DisconnectAsync(true);
+                    }
                 }
             }
             

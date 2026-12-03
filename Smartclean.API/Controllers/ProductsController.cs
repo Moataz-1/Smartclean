@@ -41,12 +41,12 @@ namespace Smartclean.API.Controllers
             {
                 var product = await _work.ProductRepositry.GetByIdAsync(id,
                     x => x.Category, x => x.Photos);
-                var result = _mapper.Map<ProductDTO>(product);
                 if(product is null)
                 {
-                    return BadRequest(new ResponseAPI(400));
+                    return NotFound(new ResponseAPI(404, "Product not found"));
 
                 }
+                var result = _mapper.Map<ProductDTO>(product);
                 return Ok(result);
             }
             catch (Exception ex)
@@ -93,6 +93,10 @@ namespace Smartclean.API.Controllers
             {
                 var product = await _work.ProductRepositry
                     .GetByIdAsync(id, x => x.Photos, x => x.Category);
+                if (product is null)
+                {
+                    return NotFound(new ResponseAPI(404, "Product not found"));
+                }
                 await _work.ProductRepositry.DeleteAsync(product);
                 return Ok(new ResponseAPI(200));
             }

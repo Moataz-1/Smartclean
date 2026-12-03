@@ -49,7 +49,7 @@ namespace Smartclean.API.Middleware
                     new ApiException((int)HttpStatusCode.InternalServerError,
                     ex.Message, details)
                     : new ApiException((int)HttpStatusCode.InternalServerError,
-                    ex.Message);
+                    "An unexpected error occurred.");
 
                 var json = JsonSerializer.Serialize(response);
 
@@ -77,14 +77,14 @@ namespace Smartclean.API.Middleware
             }
             else
             {
-                _memoryCash.Set(cashkey, (timesTamp, count), _rateLimitWindow);
+                _memoryCash.Set(cashkey, (timesTamp: dateNow, count: 1), _rateLimitWindow);
             }
             return true;
         }
 
         private void ApplySecurity(HttpContext context)
         {
-            context.Response.Headers["X-Content-Type.Options"] = "nosniff";
+            context.Response.Headers["X-Content-Type-Options"] = "nosniff";
             context.Response.Headers["X-XSS-Protection"] = "1;mode=block";
             context.Response.Headers["X-Frame-Options"] = "DENY";
         }

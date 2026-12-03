@@ -32,8 +32,8 @@ namespace Smartclean.infrastructure.Repositories
             if(registerDTO == null)
                 return null;
 
-            if(await _userManager.FindByNameAsync(registerDTO.Name) != null || await _userManager.FindByNameAsync(registerDTO.UserName) != null)
-                return "Name already exists";
+            if(await _userManager.FindByNameAsync(registerDTO.UserName) != null)
+                return "Username already exists";
 
             if(await _userManager.FindByEmailAsync(registerDTO.Email) != null)
                 return "Email already exists";
@@ -69,7 +69,7 @@ namespace Smartclean.infrastructure.Repositories
             var findUser = await _userManager.FindByEmailAsync(loginDTO.Email);
             if (findUser == null)
             {
-                return "Invalid email or Password"
+                return "Pleas Try again (Invalid email or Password)";
             }
             if (!findUser.EmailConfirmed)
             {

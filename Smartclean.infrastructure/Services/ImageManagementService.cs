@@ -37,11 +37,16 @@ namespace Smartclean.infrastructure.Services
             return SaveImageSrc;
         }
 
-        public void DeleteImageAsync(string src)
+        public Task DeleteImageAsync(string src)
         {
             var info = fileProvider.GetFileInfo(src);
             var root = info.PhysicalPath;
-            File.Delete(root);
+            if (!string.IsNullOrEmpty(root))
+            {
+                File.Delete(root);
+            }
+
+            return Task.CompletedTask;
         }
     }
 }

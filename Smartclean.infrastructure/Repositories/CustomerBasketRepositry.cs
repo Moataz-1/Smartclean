@@ -15,9 +15,10 @@ namespace Smartclean.infrastructure.Repositories
             _database = redis.GetDatabase();
         }
 
-        public Task<bool> DeleteBasketAsync(string Id)
+        public async Task<bool> DeleteBasketAsync(string id)
         {
-            throw new NotImplementedException();
+            var result = await _database.KeyDeleteAsync(id);
+            return result;
         }
 
         public async Task<CustomerBasket> GetBasketAsync(string Id)

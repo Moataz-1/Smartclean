@@ -104,7 +104,7 @@ namespace Smartclean.infrastructure.Repositories
 
             foreach (var item in FindPhoto)
             {
-                imageManagementService.DeleteImageAsync(item.ImageName);
+                await imageManagementService.DeleteImageAsync(item.ImageName);
             }
             context.Photos.RemoveRange(FindPhoto);
 
@@ -125,7 +125,7 @@ namespace Smartclean.infrastructure.Repositories
                 .ToListAsync();
             foreach (var item in photo)
             {
-                imageManagementService.DeleteImageAsync(item.ImageName);
+                await imageManagementService.DeleteImageAsync(item.ImageName);
             }
             context.Products.Remove(product);
             await context.SaveChangesAsync();
