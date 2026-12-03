@@ -50,7 +50,7 @@ namespace Smartclean.infrastructure.Repositories
                 return result.Errors.ToList()[0].Description;
             }
             string token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
-            await SendEmail(user.Email, token, "activ", "Active Acount", "Pleas active your E-Mail, Click on Button to Active");
+            await SendEmail(user.Email, token, "activ", "Active Acount", "Please active your E-Mail, Click on Button to Active");
             return "Registration successful";
         }
 
@@ -69,12 +69,12 @@ namespace Smartclean.infrastructure.Repositories
             var findUser = await _userManager.FindByEmailAsync(loginDTO.Email);
             if (findUser == null)
             {
-                return "Pleas Try again (Invalid email or Password)";
+                return "Please Try again (Invalid email or Password)";
             }
             if (!findUser.EmailConfirmed)
             {
                 string token = await _userManager.GenerateEmailConfirmationTokenAsync(findUser);
-                await SendEmail(findUser.Email, token, "activ", "Active Acount", "Pleas active your E-Mail, Click on Button to Active");
+                await SendEmail(findUser.Email, token, "activ", "Active Acount", "Please active your E-Mail, Click on Button to Active");
                 return "please confirm your email first, we have sent activat email";
             }
 
@@ -94,7 +94,7 @@ namespace Smartclean.infrastructure.Repositories
                 return false;
 
             string token = await _userManager.GeneratePasswordResetTokenAsync(findUser);
-            await SendEmail(findUser.Email, token, "reset", "Reset Password", "Pleas reset your password, Click on Button to Reset");
+            await SendEmail(findUser.Email, token, "reset", "Reset Password", "Please reset your password, Click on Button to Reset");
             return true;
         }
 

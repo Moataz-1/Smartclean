@@ -33,8 +33,15 @@ namespace Smartclean.API.Controllers
         [HttpDelete("delete-basket-item/{id}")]
         public async Task<IActionResult> delete(string id)
         {
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                return BadRequest(new ResponseAPI(400, "Basket id is required"));
+            }
+
             var result = await _work.CustomerBasket.DeleteBasketAsync(id);
-            return result ? Ok(new ResponseAPI(200, "item deleted")) : BadRequest(new ResponseAPI(400));
+            return result
+                ? Ok(new ResponseAPI(200, "Basket deleted"))
+                : NotFound(new ResponseAPI(404, "Basket not found"));
         }
     }
 }

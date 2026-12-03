@@ -27,7 +27,7 @@ namespace Smartclean.API.Controllers
         public async Task<IActionResult> login(LoginDTO loginDTO)
         {
             var result = await _work.Auth.LoginAsync(loginDTO);
-            if (result.StartsWith("please"))
+            if (result.StartsWith("Please"))
             {
                 return BadRequest(new ResponseAPI(400, result));
             }
