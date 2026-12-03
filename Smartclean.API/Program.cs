@@ -9,7 +9,7 @@ builder.Services.AddCors(op =>
 {
     op.AddPolicy("CORSPolicy", builder =>
     {
-        builder.AllowAnyHeader().AllowAnyMethod().AllowCredentials().WithOrigins("https //localhost:4200");
+        builder.AllowAnyHeader().AllowAnyMethod().AllowCredentials().WithOrigins("https://localhost:4200");
     });
 });
 

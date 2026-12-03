@@ -75,7 +75,7 @@ namespace Smartclean.infrastructure
                     ValidateIssuerSigningKey = true,
                     IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(configuration["Token:Secret"])),
                     ValidateIssuer = true,
-                    ValidIssuer = configuration["Token:Issure"],
+                    ValidIssuer = configuration["Token:Issuer"],
                     ValidateAudience = false,
                     ClockSkew = TimeSpan.Zero,
                 };

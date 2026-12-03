@@ -114,7 +114,7 @@ namespace Smartclean.infrastructure.Repositories
                 ImageName = path,
                 ProductId = updateProductDTO.id
             }).ToList();
-            context.Photos.AddRangeAsync(photo);
+            await context.Photos.AddRangeAsync(photo);
             await context.SaveChangesAsync();
             return true;
         }
