@@ -122,7 +122,7 @@ namespace Smartclean.infrastructure.Repositories
             if (result.Succeeded)
                 return true;
             var token = await _userManager.GenerateEmailConfirmationTokenAsync(findUser);
-            await SendEmail(findUser.Email, token, "active", "ActiveEmail", "Pleas active your email, Click on Button to Actived");
+            await SendEmail(findUser.Email, token, "active", "ActiveEmail", "Please active your email, Click on Button to Actived");
             return false;
         }
     }
