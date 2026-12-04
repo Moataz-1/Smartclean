@@ -101,7 +101,9 @@ namespace Smartclean.infrastructure
                         context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                         return Task.CompletedTask;
                     };
-            }).AddJwtBearer (op =>
+            })
+            
+            .AddJwtBearer (op =>
             {
                 op.RequireHttpsMetadata = false;
                 op.SaveToken = true;

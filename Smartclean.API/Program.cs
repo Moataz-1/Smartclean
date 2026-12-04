@@ -33,6 +33,7 @@ app.UseCors("CORSPolicy");
 
 app.UseMiddleware<ExceptionsMiddleware>();
 app.UseAuthentication();
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.UseStaticFiles();
