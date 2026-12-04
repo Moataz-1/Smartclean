@@ -31,6 +31,7 @@ namespace Smartclean.infrastructure
             services.AddScoped<IUnitOfWork, UnitOfWork>();
 
             services.AddScoped<IEmailService, EmailService>();
+            services.AddScoped<IEmailReceiverService, GmailReceiverService>();
 
             services.AddScoped<IGenerateToken, GenerateToken>();
 
@@ -57,15 +58,6 @@ namespace Smartclean.infrastructure
             {
                 op.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
                 op.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
-                op.DefaultScheme = CookieAuthenticationDefaults.AuthenticationScheme;
-            }).AddCookie ( o=>
-            {
-                o.Cookie.Name = "token";
-                o.Events.OnRedirectToLogin = context =>
-                {
-                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                    return Task.CompletedTask;
-                };
             }).AddJwtBearer(op =>
             {
                 op.RequireHttpsMetadata = false;
@@ -84,43 +76,6 @@ namespace Smartclean.infrastructure
                     OnMessageReceived = context =>
                     {
                         context.Token = context.Request.Cookies["token"];
-                        return Task.CompletedTask;
-                    }
-                };
-            });
-            services.AddAuthentication(op =>
-            {
-                op.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
-                op.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
-                op.DefaultScheme = CookieAuthenticationDefaults.AuthenticationScheme;
-            }).AddCookie(o =>
-            {
-            o.Cookie.Name = "token";
-                o.Events.OnRedirectToLogin = context =>
-                    {
-                        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                        return Task.CompletedTask;
-                    };
-            })
-            
-            .AddJwtBearer (op =>
-            {
-                op.RequireHttpsMetadata = false;
-                op.SaveToken = true;
-                op.TokenValidationParameters = new TokenValidationParameters
-                {
-                    ValidateIssuerSigningKey = true,
-                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(configuration["Token:Secret"])),
-                    ValidateIssuer = true,
-                    ValidIssuer = configuration["Token:Issuer"],
-                    ValidateAudience = false,
-                    ClockSkew = TimeSpan.Zero,
-                };
-                op.Events = new JwtBearerEvents()
-                {
-                    OnMessageReceived = context =>
-                    {
-                        context.Token = context.Request.Cookies["Token"];
                         return Task.CompletedTask;
                     }
                 };

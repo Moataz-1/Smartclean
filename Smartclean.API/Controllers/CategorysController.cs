@@ -81,6 +81,12 @@ namespace Smartclean.API.Controllers
         {
             try
             {
+                var category = await _work.CategoryRepositry.GetByIdAsync(id);
+                if (category is null)
+                {
+                    return NotFound(new ResponseAPI(404, $"Category not found: {id}"));
+                }
+
                 await _work.CategoryRepositry.DeleteAsync(id);
                 return Ok(new ResponseAPI(200, "Item has been deleted"));
             }

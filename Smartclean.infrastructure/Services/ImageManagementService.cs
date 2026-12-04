@@ -15,7 +15,14 @@ namespace Smartclean.infrastructure.Services
         public async Task<List<string>> AddImageAsync(IFormFileCollection files, string src)
         {
             var SaveImageSrc = new List<string>();
-            var ImageDirctory = Path.Combine("wwwroot", "Image", src);
+            if (files is null || string.IsNullOrWhiteSpace(src))
+            {
+                return SaveImageSrc;
+            }
+
+            var safeSource = string.Concat(src.Select(character =>
+                Path.GetInvalidFileNameChars().Contains(character) ? '_' : character));
+            var ImageDirctory = Path.Combine("wwwroot", "Image", safeSource);
             if (Directory.Exists(ImageDirctory) is not true)
             {
                 Directory.CreateDirectory(ImageDirctory);
@@ -24,10 +31,17 @@ namespace Smartclean.infrastructure.Services
             {
                 if(file.Length > 0)
                 {
-                    var ImageName = file.FileName;
-                    var ImageSrc = $"Image/{src}/{ImageName}";
+                    var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+                    var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".webp" };
+                    if (!allowedExtensions.Contains(extension) || file.Length > 5 * 1024 * 1024)
+                    {
+                        continue;
+                    }
+
+                    var ImageName = $"{Guid.NewGuid():N}{extension}";
+                    var ImageSrc = $"Image/{safeSource}/{ImageName}";
                     var root = Path.Combine(ImageDirctory, ImageName);
-                    using (FileStream stream = new FileStream(root, FileMode.Create))
+                    using (FileStream stream = new FileStream(root, FileMode.CreateNew))
                     {
                         await file.CopyToAsync(stream);
                     }

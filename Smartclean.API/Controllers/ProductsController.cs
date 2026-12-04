@@ -24,7 +24,7 @@ namespace Smartclean.API.Controllers
                 var Product = await _work.ProductRepositry
                     .GetAllAsync(productParams);
 
-                var totalCount = await _work.ProductRepositry.CountAsync();
+                var totalCount = await _work.ProductRepositry.CountAsync(productParams);
                 return Ok(new Pagination<ProductDTO>(productParams.PageNumber, productParams.pageSize, totalCount, Product));
             }
             catch (Exception ex)
@@ -57,7 +57,7 @@ namespace Smartclean.API.Controllers
         }
 
         [HttpPost("add-product")]
-        public async Task<IActionResult> add(AddProductDTO productDTO)
+        public async Task<IActionResult> add([FromForm] AddProductDTO productDTO)
         {
             try
             {
@@ -72,7 +72,7 @@ namespace Smartclean.API.Controllers
         }
 
         [HttpPut ("update-product")]
-        public async Task<IActionResult> Update(UpdateProductDTO updateProductDTO)
+        public async Task<IActionResult> Update([FromForm] UpdateProductDTO updateProductDTO)
         {
             try
             {

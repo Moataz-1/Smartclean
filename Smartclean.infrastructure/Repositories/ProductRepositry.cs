@@ -29,22 +29,9 @@ namespace Smartclean.infrastructure.Repositories
 
         public async Task<IEnumerable<ProductDTO>> GetAllAsync(ProductParams productParams)
         {
-            var query = context.Products
+            IQueryable<Product> query = GetFilteredQuery(productParams)
                 .Include(m => m.Category)
-                .Include(m => m.Photos)
-                .AsNoTracking();
-
-            if (!string.IsNullOrEmpty(productParams.Search))
-            {
-                var searchWords = productParams.Search.Split(' ');
-                query = query.Where(m => searchWords.All(word =>
-                m.Name.ToLower().Contains(word.ToLower()) 
-                ||
-                m.Description.ToLower().Contains(word.ToLower())
-                ));
-            }
-
-            if (productParams.CategoryId.HasValue) query = query.Where(m => m.CategoryId == productParams.CategoryId);
+                .Include(m => m.Photos);
 
             if (!string.IsNullOrEmpty(productParams.Sort))
             {
@@ -56,10 +43,37 @@ namespace Smartclean.infrastructure.Repositories
                 };
             }
 
-            query = query.Skip((productParams.pageSize) * (productParams.PageNumber - 1)).Take(productParams.pageSize);
+            query = query.Skip(productParams.pageSize * (productParams.PageNumber - 1)).Take(productParams.pageSize);
 
             var products = await query.ToListAsync();
             return mapper.Map<List<ProductDTO>>(products);
+        }
+
+        public async Task<int> CountAsync(ProductParams productParams)
+        {
+            return await GetFilteredQuery(productParams).CountAsync();
+        }
+
+        private IQueryable<Product> GetFilteredQuery(ProductParams productParams)
+        {
+            var query = context.Products.AsNoTracking();
+
+            if (!string.IsNullOrWhiteSpace(productParams.Search))
+            {
+                var searchWords = productParams.Search
+                    .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+                query = query.Where(m => searchWords.All(word =>
+                    EF.Functions.ILike(m.Name, $"%{word}%") ||
+                    EF.Functions.ILike(m.Description, $"%{word}%")));
+            }
+
+            if (productParams.CategoryId.HasValue)
+            {
+                query = query.Where(m => m.CategoryId == productParams.CategoryId.Value);
+            }
+
+            return query;
         }
 
         public async Task<bool> AddAsync(AddProductDTO productDTO)

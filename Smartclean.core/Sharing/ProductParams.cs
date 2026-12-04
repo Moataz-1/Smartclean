@@ -18,8 +18,14 @@ namespace Smartclean.core.Sharing
         public int pageSize
         {
             get { return _pageSize; }
-            set { _pageSize = value > MaxPageSize ? MaxPageSize : value; }
+            set { _pageSize = value < 1 ? 1 : Math.Min(value, MaxPageSize); }
         }
-        public int PageNumber { get; set; } = 1;
+        public int PageNumber
+        {
+            get { return _pageNumber; }
+            set { _pageNumber = value < 1 ? 1 : value; }
+        }
+
+        private int _pageNumber = 1;
     }
 }
