@@ -55,8 +55,6 @@ namespace Smartclean.infrastructure.Repositories
             {
                 return result.Errors.ToList()[0].Description;
             }
-
-            string token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
             await SendConfirmationEmailAsync(user);
             return "Registration successful";
         }

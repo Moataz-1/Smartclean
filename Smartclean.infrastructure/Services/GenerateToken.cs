@@ -27,13 +27,15 @@ namespace Smartclean.infrastructure.Services
             var key = Encoding.ASCII.GetBytes(Security);
             SigningCredentials credentials = new SigningCredentials(new SymmetricSecurityKey(key), SecurityAlgorithms.HmacSha256Signature);
 
+            var now = DateTime.UtcNow;
             SecurityTokenDescriptor tokenDescriptor = new SecurityTokenDescriptor()
             {
                 Subject = new ClaimsIdentity(claims),
                 Expires = DateTime.UtcNow.AddHours(1),
                 Issuer = _configuration["Token:Issuer"],
                 SigningCredentials = credentials,
-                NotBefore = DateTime.Now
+                NotBefore = now,
+                IssuedAt = now
             };
             JwtSecurityTokenHandler handler = new JwtSecurityTokenHandler();
             var token = handler.CreateToken(tokenDescriptor);
