@@ -23,9 +23,32 @@ namespace Smartclean.infrastructure.Repositories
             _context = context;
         }
 
-        public async Task<List<UserManagementDTO>>
-            GetPendingUsersAsync()
+        private async Task<IList<string>> GetActorRolesAsync(string actorId)
         {
+            var actor = await _userManager
+                .FindByIdAsync(actorId);
+
+            if (actor == null ||
+                !actor.IsApproved ||
+                !actor.EmailConfirmed)
+            {
+                return Array.Empty<string>();
+            }
+
+            return await _userManager.GetRolesAsync(actor);
+        }
+
+        public async Task<List<UserManagementDTO>?> GetPendingUsersAsync(string actorId)
+        {
+            var actorRoles =
+                await GetActorRolesAsync(actorId);
+
+            if (!actorRoles.Contains(AppRoles.SuperAdmin) &&
+                !actorRoles.Contains(AppRoles.Admin))
+            {
+                return null;
+            }
+
             return await _userManager.Users
                 .AsNoTracking()
                 .Where(user =>
@@ -43,7 +66,7 @@ namespace Smartclean.infrastructure.Repositories
                 })
                 .ToListAsync();
         }
-    
+
         public async Task<UserApprovalResult> ApproveUserAsync(
         string userId,
         string role,
@@ -53,18 +76,8 @@ namespace Smartclean.infrastructure.Repositories
             await using var transaction = await _context.Database
                 .BeginTransactionAsync();
 
-            // 2. Find the administrator
-            var actor = await _userManager.FindByIdAsync(actorId);
+            var actorRoles = await GetActorRolesAsync(actorId);
 
-            if (actor == null ||
-                !actor.IsApproved ||
-                !actor.EmailConfirmed)
-            {
-                return UserApprovalResult.Forbidden;
-            }
-
-            // 3. Read administrator roles
-            var actorRoles = await _userManager.GetRolesAsync(actor);
 
             bool isSuperAdmin =
                 actorRoles.Contains(AppRoles.SuperAdmin);

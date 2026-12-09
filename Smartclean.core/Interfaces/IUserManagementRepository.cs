@@ -5,8 +5,8 @@ namespace Smartclean.core.Interfaces
 {
     public interface IUserManagementRepository
     {
-        Task<List<UserManagementDTO>>
-            GetPendingUsersAsync();
+        Task<List<UserManagementDTO>?>
+        GetPendingUsersAsync(string actorId);
 
         Task<UserApprovalResult> ApproveUserAsync(
             string userId,
