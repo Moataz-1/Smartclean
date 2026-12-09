@@ -1,12 +1,10 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+﻿using System.ComponentModel.DataAnnotations;
 
 namespace Smartclean.core.DTO
 {
-    internal class ApproveUserDTO
+    public class ApproveUserDTO
     {
+        [Required]
+        public string Role { get; set; } = string.Empty;
     }
 }

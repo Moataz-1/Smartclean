@@ -1,6 +1,5 @@
 ﻿using Smartclean.core.DTO;
-using System.Collections.Generic;
-using System.Threading.Tasks;
+using Smartclean.core.Enums;
 
 namespace Smartclean.core.Interfaces
 {
@@ -8,5 +7,10 @@ namespace Smartclean.core.Interfaces
     {
         Task<List<UserManagementDTO>>
             GetPendingUsersAsync();
+
+        Task<UserApprovalResult> ApproveUserAsync(
+            string userId,
+            string role,
+            string actorId);
     }
 }
