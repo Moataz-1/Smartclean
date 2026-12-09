@@ -6,6 +6,7 @@ using Smartclean.core.Interfaces;
 using Smartclean.core.Services;
 using Smartclean.core.Sharing;
 using StackExchange.Redis;
+using Smartclean.core.Constants;
 
 namespace Smartclean.infrastructure.Repositories
 {
@@ -179,12 +180,11 @@ namespace Smartclean.infrastructure.Repositories
                 };
             }
 
-            var result = await _signInManager.PasswordSignInAsync(
-                findUser,
-                loginDTO.Password,
-                isPersistent: true,
-                lockoutOnFailure: true
-            );
+            var result = await _signInManager.CheckPasswordSignInAsync(
+    findUser,
+    loginDTO.Password,
+    lockoutOnFailure: true
+);
 
             if (!result.Succeeded)
             {
@@ -192,6 +192,39 @@ namespace Smartclean.infrastructure.Repositories
                 {
                     Success = false,
                     ErrorMessage = "Login failed"
+                };
+            }
+
+            if (!findUser.IsApproved)
+            {
+                return new LoginResultDTO
+                {
+                    Success = false,
+                    ErrorMessage = "Your account is awaiting approval."
+                };
+            }
+
+            var roles = await _userManager.GetRolesAsync(findUser);
+
+            if (!roles.Any(role =>
+                role == AppRoles.SuperAdmin ||
+                role == AppRoles.Admin ||
+                role == AppRoles.Employee ||
+                role == AppRoles.Customer))
+            {
+                return new LoginResultDTO
+                {
+                    Success = false,
+                    ErrorMessage = "No valid role assigned to your account."
+                };
+            }
+
+            if (await _userManager.GetTwoFactorEnabledAsync(findUser))
+            {
+                return new LoginResultDTO
+                {
+                    Success = false,
+                    ErrorMessage = "Two-factor authentication is required."
                 };
             }
 

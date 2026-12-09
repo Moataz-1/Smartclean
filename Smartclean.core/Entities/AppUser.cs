@@ -6,5 +6,6 @@ namespace Smartclean.core.Entities
     {
         public string? Name { get; set; }
         public Address? Address { get; set; }
+        public bool IsApproved { get; set; } = false;
     }
 }

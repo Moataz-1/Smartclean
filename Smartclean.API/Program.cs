@@ -1,6 +1,10 @@
 using Microsoft.Extensions.FileProviders;
 using Smartclean.API.Middleware;
 using Smartclean.infrastructure;
+using Microsoft.AspNetCore.Identity;
+using Smartclean.infrastructure.Data.Seed;
+using Smartclean.core.Entities;
+using Smartclean.infrastructure.Data;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -22,7 +26,25 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddAutoMapper(_ => { }, AppDomain.CurrentDomain.GetAssemblies());
 var app = builder.Build();
+using (var scope = app.Services.CreateScope())
+{
+    var roleManager = scope.ServiceProvider
+        .GetRequiredService<RoleManager<IdentityRole>>();
 
+    var userManager = scope.ServiceProvider
+        .GetRequiredService<UserManager<AppUser>>();
+
+    var context = scope.ServiceProvider
+        .GetRequiredService<AppDbContext>();
+
+    await RoleSeeder.SeedRolesAsync(roleManager);
+
+    await SuperAdminSeeder.SeedSuperAdminAsync(
+        userManager,
+        app.Configuration,
+        context
+    );
+}
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
