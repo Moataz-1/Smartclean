@@ -54,7 +54,7 @@ namespace Smartclean.infrastructure.Repositories
             PhotoRepositry = new PhotoRepositry(context);
             ProductRepositry = new ProductRepositry(context, _mapper, _imageManagementService);
             CustomerBasket = new CustomerBasketRepositry(redis);
-            Auth = new AuthRepository(_userManager, _emailService, _signInManager, token, configuration);
+            Auth = new AuthRepository(_userManager, _emailService, _signInManager, token, configuration, redis);
         }
     }
 }

@@ -5,6 +5,7 @@ using Smartclean.core.Entities;
 using Smartclean.core.Interfaces;
 using Smartclean.core.Services;
 using Smartclean.core.Sharing;
+using StackExchange.Redis;
 
 namespace Smartclean.infrastructure.Repositories
 {
@@ -15,18 +16,21 @@ namespace Smartclean.infrastructure.Repositories
         private readonly SignInManager<AppUser> _signInManager;
         private readonly IGenerateToken _generateToken;
         private readonly IConfiguration _configuration;
+        private readonly IConnectionMultiplexer _redis;
 
         public AuthRepository(UserManager<AppUser> userManager,
             IEmailService emailService,
             SignInManager<AppUser> signInManager,
             IGenerateToken generateToken,
-            IConfiguration configuration)
+            IConfiguration configuration,
+            IConnectionMultiplexer redis)
         {
             _userManager = userManager;
             _emailService = emailService;
             _signInManager = signInManager;
             _generateToken = generateToken;
             _configuration = configuration;
+            _redis = redis;
         }
         public async Task<string> RegisterAsync(RegisterDTO registerDTO)
         {
@@ -45,17 +49,23 @@ namespace Smartclean.infrastructure.Repositories
                 UserName = registerDTO.UserName,
                 Email = registerDTO.Email
             };
+
             var result = await _userManager.CreateAsync(user, registerDTO.Password);
             if (!result.Succeeded)
             {
                 return result.Errors.ToList()[0].Description;
             }
+
             string token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
-            await SendEmail(user.Email, token, "activ", "Active Acount", "Please active your E-Mail, Click on Button to Active");
+            await SendConfirmationEmailAsync(user);
             return "Registration successful";
         }
 
-        public async Task SendEmail(string email, string code, string component, string subject, string message)
+        public async Task SendEmail(string email, 
+            string code, 
+            string component, 
+            string subject, 
+            string message)
         {
             var frontendUrl = _configuration["AppSettings:FrontendBaseUrl"]
                 ?? throw new InvalidOperationException(
@@ -67,6 +77,38 @@ namespace Smartclean.infrastructure.Repositories
             var result = new EmailDTO(email, "Moatazyazan86@gmail.com", subject,
                 EmailStringBody.send(email, code, componentUrl, message));
             await _emailService.SendEmail(result);
+        }
+
+        private async Task<bool> SendConfirmationEmailAsync(AppUser user)
+        {
+            var database = _redis.GetDatabase();
+
+            var key = $"email-confirmation:{user.Id}";
+
+            var allowed = await database.StringSetAsync(
+                key,
+                "1",
+                expiry: TimeSpan.FromMinutes(5),
+                when: When.NotExists
+            );
+
+            if (!allowed)
+            {
+                return false;
+            }
+
+            var token = await _userManager
+                .GenerateEmailConfirmationTokenAsync(user);
+
+            await SendEmail(
+                user.Email!,
+                token,
+                "activ",
+                "Activate Account",
+                "Please confirm your email address"
+            );
+
+            return true;
         }
 
         public async Task<LoginResultDTO> LoginAsync(LoginDTO loginDTO)
@@ -105,11 +147,13 @@ namespace Smartclean.infrastructure.Repositories
                         ErrorMessage = "Invalid email or password"
                     };
                 }
-
+                var emailSent = await SendConfirmationEmailAsync(findUser);
                 return new LoginResultDTO
                 {
                     Success = false,
-                    ErrorMessage = "Please confirm your email first"
+                    ErrorMessage = emailSent
+                    ? "Please confirm your email. A new email was sent."
+                    : "Please confirm your email or try again later."
                 };
             }
 
@@ -162,7 +206,7 @@ namespace Smartclean.infrastructure.Repositories
         }
 
         public async Task<bool> ActiveAccount(
-    ActiveAcountDTO activeAcountDTO)
+            ActiveAcountDTO activeAcountDTO)
         {
             var findUser = await _userManager
                 .FindByEmailAsync(activeAcountDTO.Email);
