@@ -109,5 +109,57 @@ namespace Smartclean.API.Controllers
                     "User approval failed"))
             };
         }
+
+        [HttpPost("create-user")]
+        public async Task<IActionResult> CreateUser(
+    CreateUserDTO dto)
+        {
+            var actorId = User.FindFirstValue(
+                ClaimTypes.NameIdentifier);
+
+            if (string.IsNullOrWhiteSpace(actorId))
+            {
+                return Unauthorized();
+            }
+
+            var result = await _work.UserManagement
+                .CreateUserAsync(dto, actorId);
+
+            return result.Status switch
+            {
+                UserCreationStatus.Success =>
+                    StatusCode(201, new
+                    {
+                        statusCode = 201,
+                        statusMessage = "User created successfully",
+                        userId = result.UserId,
+                        invitationPending = true
+                    }),
+
+                UserCreationStatus.Forbidden =>
+                    StatusCode(403, new ResponseAPI(
+                        403,
+                        "Access denied")),
+
+                UserCreationStatus.InvalidRole =>
+                    BadRequest(new ResponseAPI(
+                        400,
+                        "Invalid role")),
+
+                UserCreationStatus.InvalidUserData =>
+                    BadRequest(new ResponseAPI(
+                        400,
+                        "Invalid user data")),
+
+                UserCreationStatus.DuplicateUser =>
+                    Conflict(new ResponseAPI(
+                        409,
+                        "Email or username already exists")),
+
+                _ => StatusCode(500, new ResponseAPI(
+                    500,
+                    "User creation failed"))
+            };
+        }
     }
 }
