@@ -8,3 +8,7 @@ obj/
 *.cache
 **/appsettings.Development.json
 **/appsettings.Local.json
+# Local secrets
+**/secrets.json
+**/.env
+**/.env.local

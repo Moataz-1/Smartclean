@@ -132,6 +132,15 @@ namespace Smartclean.infrastructure.Repositories
                 };
             }
 
+            if (await _userManager.IsLockedOutAsync(findUser))
+            {
+                return new LoginResultDTO
+                {
+                    Success = false,
+                    ErrorMessage = "Invalid email or password"
+                };
+            }
+
             if (!findUser.EmailConfirmed)
             {
                 var passwordValid = await _userManager
@@ -139,12 +148,27 @@ namespace Smartclean.infrastructure.Repositories
 
                 if (!passwordValid)
                 {
+                    await _userManager.AccessFailedAsync(findUser);
+
                     return new LoginResultDTO
                     {
                         Success = false,
                         ErrorMessage = "Invalid email or password"
                     };
                 }
+
+                var resetResult = await _userManager
+                .ResetAccessFailedCountAsync(findUser);
+
+                if (!resetResult.Succeeded)
+                {
+                    return new LoginResultDTO
+                    {
+                        Success = false,
+                        ErrorMessage = "Login failed"
+                    };
+                }
+
                 var emailSent = await SendConfirmationEmailAsync(findUser);
                 return new LoginResultDTO
                 {
@@ -158,8 +182,8 @@ namespace Smartclean.infrastructure.Repositories
             var result = await _signInManager.PasswordSignInAsync(
                 findUser,
                 loginDTO.Password,
-                true,
-                false
+                isPersistent: true,
+                lockoutOnFailure: true
             );
 
             if (!result.Succeeded)

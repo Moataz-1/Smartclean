@@ -24,14 +24,14 @@ namespace Smartclean.infrastructure.Services
                 };
 
             var Security = _configuration["Token:Secret"];
-            var key = Encoding.ASCII.GetBytes(Security);
+            var key = Encoding.UTF8.GetBytes(Security);
             SigningCredentials credentials = new SigningCredentials(new SymmetricSecurityKey(key), SecurityAlgorithms.HmacSha256Signature);
 
             var now = DateTime.UtcNow;
             SecurityTokenDescriptor tokenDescriptor = new SecurityTokenDescriptor()
             {
                 Subject = new ClaimsIdentity(claims),
-                Expires = DateTime.UtcNow.AddHours(1),
+                Expires = now.AddHours(1),
                 Issuer = _configuration["Token:Issuer"],
                 SigningCredentials = credentials,
                 NotBefore = now,
