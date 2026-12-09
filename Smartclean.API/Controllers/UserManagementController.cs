@@ -7,11 +7,14 @@ using Smartclean.core.DTO;
 using Smartclean.core.Enums;
 using Smartclean.core.Interfaces;
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 
 namespace Smartclean.API.Controllers
 {
-    [Authorize(Roles =
-        AppRoles.SuperAdmin + "," + AppRoles.Admin)]
+    [Authorize(
+    AuthenticationSchemes =
+        JwtBearerDefaults.AuthenticationScheme,
+    Roles = AppRoles.SuperAdmin + "," + AppRoles.Admin)]
     public class UserManagementController : BaseController
     {
         public UserManagementController(
@@ -19,6 +22,30 @@ namespace Smartclean.API.Controllers
             IMapper mapper)
             : base(work, mapper)
         {
+        }
+
+        [HttpGet("pending-users")]
+        public async Task<IActionResult> GetPendingUsers()
+        {
+            var actorId = User.FindFirstValue(
+                ClaimTypes.NameIdentifier);
+
+            if (string.IsNullOrWhiteSpace(actorId))
+            {
+                return Unauthorized();
+            }
+
+            var users = await _work.UserManagement
+                .GetPendingUsersAsync(actorId);
+
+            if (users == null)
+            {
+                return StatusCode(403, new ResponseAPI(
+                    403,
+                    "Access denied"));
+            }
+
+            return Ok(users);
         }
 
         [HttpPost("approve/{userId}")]
