@@ -20,7 +20,7 @@ namespace Smartclean.API.Controllers
         {
             try
             {
-                var categories = await _work.CategoryRepositry.GetAllAsync();
+                var categories = await _work.CategoryRepository.GetAllAsync();
                 if (categories == null)
 
                     return BadRequest(new ResponseAPI(400));
@@ -37,7 +37,7 @@ namespace Smartclean.API.Controllers
         {
             try
             {
-                var category = await _work.CategoryRepositry.GetByIdAsync(id);
+                var category = await _work.CategoryRepository.GetByIdAsync(id);
                 if (category == null)
                     return BadRequest(new ResponseAPI(400, $"not found category id = {id}"));
                 return Ok(category);
@@ -53,7 +53,7 @@ namespace Smartclean.API.Controllers
             try
             {
                 var category = _mapper.Map<Category>(categoryDTO);
-                await _work.CategoryRepositry.AddAsync(category);
+                await _work.CategoryRepository.AddAsync(category);
                 return Ok(new ResponseAPI(200, "Item has been added"));
             }
             catch (Exception ex)
@@ -67,7 +67,7 @@ namespace Smartclean.API.Controllers
             try
             {
                 var category = _mapper.Map<Category>(categoryDTO);
-                await _work.CategoryRepositry.UpdateAsync(category);
+                await _work.CategoryRepository.UpdateAsync(category);
                 return Ok(new ResponseAPI(200, "Item has been updated"));
             }
             catch (Exception ex)
@@ -80,13 +80,13 @@ namespace Smartclean.API.Controllers
         {
             try
             {
-                var category = await _work.CategoryRepositry.GetByIdAsync(id);
+                var category = await _work.CategoryRepository.GetByIdAsync(id);
                 if (category is null)
                 {
                     return NotFound(new ResponseAPI(404, $"Category not found: {id}"));
                 }
 
-                await _work.CategoryRepositry.DeleteAsync(id);
+                await _work.CategoryRepository.DeleteAsync(id);
                 return Ok(new ResponseAPI(200, "Item has been deleted"));
             }
             catch (Exception ex)
