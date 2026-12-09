@@ -27,9 +27,9 @@ namespace Smartclean.infrastructure.Services
             {
                 Directory.CreateDirectory(ImageDirctory);
             }
-            foreach (var file in files) 
+            foreach (var file in files)
             {
-                if(file.Length > 0)
+                if (file.Length > 0)
                 {
                     var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
                     var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".webp" };

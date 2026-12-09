@@ -4,7 +4,7 @@ using Smartclean.core.Entities.Product;
 
 namespace Smartclean.API.Mapping
 {
-    public class CategoryMapping: Profile
+    public class CategoryMapping : Profile
     {
         public CategoryMapping()
         {

@@ -1,15 +1,10 @@
 ﻿using Microsoft.AspNetCore.Identity;
-using Org.BouncyCastle.Crypto.Macs;
+using Microsoft.Extensions.Configuration;
 using Smartclean.core.DTO;
 using Smartclean.core.Entities;
 using Smartclean.core.Interfaces;
 using Smartclean.core.Services;
 using Smartclean.core.Sharing;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Smartclean.infrastructure.Repositories
 {
@@ -19,32 +14,38 @@ namespace Smartclean.infrastructure.Repositories
         private readonly IEmailService _emailService;
         private readonly SignInManager<AppUser> _signInManager;
         private readonly IGenerateToken _generateToken;
+        private readonly IConfiguration _configuration;
 
-        public AuthRepository(UserManager<AppUser> userManager, IEmailService emailService, SignInManager<AppUser> signInManager, IGenerateToken generateToken)
+        public AuthRepository(UserManager<AppUser> userManager,
+            IEmailService emailService,
+            SignInManager<AppUser> signInManager,
+            IGenerateToken generateToken,
+            IConfiguration configuration)
         {
             _userManager = userManager;
             _emailService = emailService;
             _signInManager = signInManager;
             _generateToken = generateToken;
+            _configuration = configuration;
         }
         public async Task<string> RegisterAsync(RegisterDTO registerDTO)
         {
-            if(registerDTO == null)
+            if (registerDTO == null)
                 return null;
 
-            if(await _userManager.FindByNameAsync(registerDTO.UserName) != null)
+            if (await _userManager.FindByNameAsync(registerDTO.UserName) != null)
                 return "Username already exists";
 
-            if(await _userManager.FindByEmailAsync(registerDTO.Email) != null)
+            if (await _userManager.FindByEmailAsync(registerDTO.Email) != null)
                 return "Email already exists";
 
             AppUser user = new AppUser()
             {
                 Name = registerDTO.Name,
-                UserName =  registerDTO.UserName,
+                UserName = registerDTO.UserName,
                 Email = registerDTO.Email
             };
-            var result= await _userManager.CreateAsync(user, registerDTO.Password);
+            var result = await _userManager.CreateAsync(user, registerDTO.Password);
             if (!result.Succeeded)
             {
                 return result.Errors.ToList()[0].Description;
@@ -54,40 +55,88 @@ namespace Smartclean.infrastructure.Repositories
             return "Registration successful";
         }
 
-        public async Task SendEmail(string email, string code, string component, string subject, string message) 
+        public async Task SendEmail(string email, string code, string component, string subject, string message)
         {
+            var frontendUrl = _configuration["AppSettings:FrontendBaseUrl"]
+                ?? throw new InvalidOperationException(
+                    "Frontend URL is missing");
+
+            var componentUrl =
+                $"{frontendUrl.TrimEnd('/')}/{component.TrimStart('/')}";
+
             var result = new EmailDTO(email, "Moatazyazan86@gmail.com", subject,
-                EmailStringBody.send(email, code, component, message));
+                EmailStringBody.send(email, code, componentUrl, message));
             await _emailService.SendEmail(result);
         }
 
-        public async Task<string> LoginAsync(LoginDTO loginDTO)
+        public async Task<LoginResultDTO> LoginAsync(LoginDTO loginDTO)
         {
             if (loginDTO == null)
-                return null;
+            {
+                return new LoginResultDTO
+                {
+                    Success = false,
+                    ErrorMessage = "Invalid login data"
+                };
+            }
 
-            var findUser = await _userManager.FindByEmailAsync(loginDTO.Email);
+            var findUser = await _userManager
+                .FindByEmailAsync(loginDTO.Email);
+
             if (findUser == null)
             {
-                return "Please Try again (Invalid email or Password)";
+                return new LoginResultDTO
+                {
+                    Success = false,
+                    ErrorMessage = "Invalid email or password"
+                };
             }
+
             if (!findUser.EmailConfirmed)
             {
-                string token = await _userManager.GenerateEmailConfirmationTokenAsync(findUser);
-                await SendEmail(findUser.Email, token, "activ", "Active Acount", "Please active your E-Mail, Click on Button to Active");
-                return "Please confirm your email first, we have sent activat email";
+                var passwordValid = await _userManager
+                    .CheckPasswordAsync(findUser, loginDTO.Password);
+
+                if (!passwordValid)
+                {
+                    return new LoginResultDTO
+                    {
+                        Success = false,
+                        ErrorMessage = "Invalid email or password"
+                    };
+                }
+
+                return new LoginResultDTO
+                {
+                    Success = false,
+                    ErrorMessage = "Please confirm your email first"
+                };
             }
 
-            var result = await _signInManager.PasswordSignInAsync(findUser, loginDTO.Password, true, false);
-            if (result.Succeeded)
+            var result = await _signInManager.PasswordSignInAsync(
+                findUser,
+                loginDTO.Password,
+                true,
+                false
+            );
+
+            if (!result.Succeeded)
             {
-                string token = _generateToken.GetAndCreateToken(findUser);
-                return token;
+                return new LoginResultDTO
+                {
+                    Success = false,
+                    ErrorMessage = "Login failed"
+                };
             }
-            return "Please check your email or password";
+
+            return new LoginResultDTO
+            {
+                Success = true,
+                Token = _generateToken.GetAndCreateToken(findUser)
+            };
         }
 
-        public async Task<bool> SendEmailForForgetPassword(string email) 
+        public async Task<bool> SendEmailForForgetPassword(string email)
         {
             var findUser = await _userManager.FindByEmailAsync(email);
             if (findUser == null)
@@ -112,18 +161,23 @@ namespace Smartclean.infrastructure.Repositories
             return "Password reset successful";
         }
 
-        public async Task<bool> ActiveAccount(ActiveAcountDTO activeAcountDTO)
+        public async Task<bool> ActiveAccount(
+    ActiveAcountDTO activeAcountDTO)
         {
-            var findUser = await _userManager.FindByEmailAsync(activeAcountDTO.Email);
-            if (findUser == null)
-                return false;
+            var findUser = await _userManager
+                .FindByEmailAsync(activeAcountDTO.Email);
 
-            var result = await _userManager.ConfirmEmailAsync(findUser, activeAcountDTO.Token);
-            if (result.Succeeded)
-                return true;
-            var token = await _userManager.GenerateEmailConfirmationTokenAsync(findUser);
-            await SendEmail(findUser.Email, token, "active", "ActiveEmail", "Please active your email, Click on Button to Actived");
-            return false;
+            if (findUser == null)
+            {
+                return false;
+            }
+
+            var result = await _userManager.ConfirmEmailAsync(
+                findUser,
+                activeAcountDTO.Token
+            );
+
+            return result.Succeeded;
         }
     }
 }

@@ -1,5 +1,4 @@
 ﻿using Microsoft.AspNetCore.Identity;
-using System.Net.Sockets;
 
 namespace Smartclean.core.Entities
 {

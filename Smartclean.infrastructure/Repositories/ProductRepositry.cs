@@ -6,11 +6,6 @@ using Smartclean.core.Interfaces;
 using Smartclean.core.Services;
 using Smartclean.core.Sharing;
 using Smartclean.infrastructure.Data;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Smartclean.infrastructure.Repositories
 {
@@ -78,7 +73,7 @@ namespace Smartclean.infrastructure.Repositories
 
         public async Task<bool> AddAsync(AddProductDTO productDTO)
         {
-            if (productDTO == null) 
+            if (productDTO == null)
             {
                 return false;
             }

@@ -1,7 +1,5 @@
 ﻿using Microsoft.AspNetCore.Http;
-using Smartclean.core.Entities.Product;
 using System.ComponentModel.DataAnnotations;
-using System.ComponentModel.DataAnnotations.Schema;
 
 
 namespace Smartclean.core.DTO

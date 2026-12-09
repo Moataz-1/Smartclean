@@ -1,11 +1,11 @@
-using Smartclean.infrastructure;
 using Microsoft.Extensions.FileProviders;
 using Smartclean.API.Middleware;
+using Smartclean.infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
-builder.Services.AddCors(op => 
+builder.Services.AddCors(op =>
 {
     op.AddPolicy("CORSPolicy", builder =>
     {

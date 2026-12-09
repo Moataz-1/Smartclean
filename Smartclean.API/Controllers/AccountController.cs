@@ -27,20 +27,28 @@ namespace Smartclean.API.Controllers
         public async Task<IActionResult> login(LoginDTO loginDTO)
         {
             var result = await _work.Auth.LoginAsync(loginDTO);
-            if (result.StartsWith("Please"))
+
+            if (!result.Success || string.IsNullOrWhiteSpace(result.Token))
             {
-                return BadRequest(new ResponseAPI(400, result));
+                return BadRequest(
+                    new ResponseAPI(400, result.ErrorMessage)
+                );
             }
 
-            Response.Cookies.Append("token", result, new CookieOptions
-            {
-                Secure = true,
-                HttpOnly = true,
-                Domain = "localhost",
-                Expires = DateTime.Now.AddDays(1),
-                IsEssential = true,
-                SameSite = SameSiteMode.Strict,
-            });
+            Response.Cookies.Append(
+                "token",
+                result.Token,
+                new CookieOptions
+                {
+                    Secure = true,
+                    HttpOnly = true,
+                    Domain = "localhost",
+                    Expires = DateTime.UtcNow.AddHours(1),
+                    IsEssential = true,
+                    SameSite = SameSiteMode.Strict
+                }
+            );
+
             return Ok(new ResponseAPI(200));
         }
 

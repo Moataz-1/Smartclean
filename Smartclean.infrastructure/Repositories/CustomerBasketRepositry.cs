@@ -1,5 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore.Storage;
-using Smartclean.core.Entities;
+﻿using Smartclean.core.Entities;
 using Smartclean.core.Interfaces;
 using StackExchange.Redis;
 using System.Text.Json;
@@ -23,8 +22,8 @@ namespace Smartclean.infrastructure.Repositories
 
         public async Task<CustomerBasket> GetBasketAsync(string Id)
         {
-            var result  = await _database.StringGetAsync(Id);
-            if(!string.IsNullOrEmpty(result))
+            var result = await _database.StringGetAsync(Id);
+            if (!string.IsNullOrEmpty(result))
             {
                 return JsonSerializer.Deserialize<CustomerBasket>(result);
             }

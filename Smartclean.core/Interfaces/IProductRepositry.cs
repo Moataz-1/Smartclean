@@ -4,7 +4,7 @@ using Smartclean.core.Sharing;
 
 namespace Smartclean.core.Interfaces
 {
-    public interface IProductRepositry:IGenericRepository<Product>
+    public interface IProductRepositry : IGenericRepository<Product>
     {
         Task<IEnumerable<ProductDTO>> GetAllAsync(ProductParams productParams);
         Task<int> CountAsync(ProductParams productParams);

@@ -1,5 +1,4 @@
 ﻿using AutoMapper;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Smartclean.API.Helper;
 using Smartclean.core.Entities;
@@ -16,7 +15,7 @@ namespace Smartclean.API.Controllers
         public async Task<IActionResult> get(string id)
         {
             var result = await _work.CustomerBasket.GetBasketAsync(id);
-            if(result is null)
+            if (result is null)
             {
                 return Ok(new CustomerBasket());
             }

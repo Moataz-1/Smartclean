@@ -1,5 +1,4 @@
 ﻿using AutoMapper;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Smartclean.API.Helper;
 using Smartclean.core.DTO;
@@ -40,7 +39,7 @@ namespace Smartclean.API.Controllers
             {
                 var category = await _work.CategoryRepositry.GetByIdAsync(id);
                 if (category == null)
-                    return BadRequest(new ResponseAPI(400,$"not found category id = {id}"));
+                    return BadRequest(new ResponseAPI(400, $"not found category id = {id}"));
                 return Ok(category);
             }
             catch (Exception ex)

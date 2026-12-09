@@ -9,8 +9,8 @@ namespace Smartclean.core.Services
     public class GmailReceiverService : IEmailReceiverService
     {
         private readonly IConfiguration _configuration;
-        
-        public GmailReceiverService (IConfiguration configuration)
+
+        public GmailReceiverService(IConfiguration configuration)
         {
             _configuration = configuration;
         }

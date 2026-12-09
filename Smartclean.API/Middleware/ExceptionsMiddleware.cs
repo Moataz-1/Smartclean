@@ -23,7 +23,7 @@ namespace Smartclean.API.Middleware
             {
                 ApplySecurity(context);
 
-                if (IsRequestAllowed(context) == false) 
+                if (IsRequestAllowed(context) == false)
                 {
                     context.Response.StatusCode = (int)HttpStatusCode.TooManyRequests;
                     context.Response.ContentType = "application/json";
@@ -56,7 +56,7 @@ namespace Smartclean.API.Middleware
                 await context.Response.WriteAsync(json);
             }
         }
-        private bool IsRequestAllowed(HttpContext context) 
+        private bool IsRequestAllowed(HttpContext context)
         {
             var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
             var cashkey = $"Rate: {ip}";

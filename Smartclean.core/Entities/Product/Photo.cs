@@ -1,6 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations.Schema;
-
-namespace Smartclean.core.Entities.Product
+﻿namespace Smartclean.core.Entities.Product
 {
     public class Photo : BaseEntity
     {

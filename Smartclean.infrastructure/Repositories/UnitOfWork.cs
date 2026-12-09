@@ -1,11 +1,11 @@
 ﻿using AutoMapper;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Configuration;
 using Smartclean.core.Entities;
 using Smartclean.core.Interfaces;
 using Smartclean.core.Services;
 using Smartclean.infrastructure.Data;
 using StackExchange.Redis;
-
 
 namespace Smartclean.infrastructure.Repositories
 {
@@ -30,9 +30,16 @@ namespace Smartclean.infrastructure.Repositories
 
         public IAuth Auth { get; }
 
-        public UnitOfWork(AppDbContext context, IMapper mapper, IImageManagementService imageManagementService,
-            IConnectionMultiplexer redis, UserManager<AppUser> userManager,
-            IEmailService emailService, SignInManager<AppUser> signInManager, IGenerateToken generateToken)
+        public UnitOfWork(
+        AppDbContext context,
+        IMapper mapper,
+        IImageManagementService imageManagementService,
+        IConnectionMultiplexer redis,
+        UserManager<AppUser> userManager,
+        IEmailService emailService,
+        SignInManager<AppUser> signInManager,
+        IGenerateToken generateToken,
+        IConfiguration configuration)
         {
             _context = context;
             _mapper = mapper;
@@ -47,7 +54,7 @@ namespace Smartclean.infrastructure.Repositories
             PhotoRepositry = new PhotoRepositry(context);
             ProductRepositry = new ProductRepositry(context, _mapper, _imageManagementService);
             CustomerBasket = new CustomerBasketRepositry(redis);
-            Auth = new AuthRepository(_userManager, _emailService, _signInManager, token);
+            Auth = new AuthRepository(_userManager, _emailService, _signInManager, token, configuration);
         }
     }
 }

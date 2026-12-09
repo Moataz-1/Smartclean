@@ -16,7 +16,7 @@ namespace Smartclean.API.Controllers
             this.imageManagementService = imageManagementService;
         }
         [HttpGet("get-all")]
-        public async Task<IActionResult> get([FromQuery]ProductParams productParams)
+        public async Task<IActionResult> get([FromQuery] ProductParams productParams)
         {
             try
             {
@@ -41,7 +41,7 @@ namespace Smartclean.API.Controllers
             {
                 var product = await _work.ProductRepositry.GetByIdAsync(id,
                     x => x.Category, x => x.Photos);
-                if(product is null)
+                if (product is null)
                 {
                     return NotFound(new ResponseAPI(404, "Product not found"));
 
@@ -62,7 +62,7 @@ namespace Smartclean.API.Controllers
             try
             {
                 await _work.ProductRepositry.AddAsync(productDTO);
-                return Ok( new ResponseAPI (200));
+                return Ok(new ResponseAPI(200));
             }
             catch (Exception ex)
             {
@@ -71,7 +71,7 @@ namespace Smartclean.API.Controllers
             }
         }
 
-        [HttpPut ("update-product")]
+        [HttpPut("update-product")]
         public async Task<IActionResult> Update([FromForm] UpdateProductDTO updateProductDTO)
         {
             try
