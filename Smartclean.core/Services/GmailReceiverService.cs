@@ -18,6 +18,7 @@ namespace Smartclean.core.Services
         {
             var emails = new List<IncomingEmailDTO>();
             using var client = new ImapClient();
+            client.Timeout = 30000;
 
             await client.ConnectAsync("imap.gmail.com", 993, true);
 
@@ -29,7 +30,9 @@ namespace Smartclean.core.Services
             var inbox = client.Inbox;
             await inbox.OpenAsync(FolderAccess.ReadOnly);
 
-            for(int i = 0; i < inbox.Count; i++)
+            var firstIndex = Math.Max(0, inbox.Count - 10);
+
+            for (int i = inbox.Count - 1; i >= firstIndex; i--)
             {
                 var msg = await inbox.GetMessageAsync(i);
 
