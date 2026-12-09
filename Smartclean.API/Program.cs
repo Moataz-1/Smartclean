@@ -1,10 +1,10 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.FileProviders;
 using Smartclean.API.Middleware;
-using Smartclean.infrastructure;
-using Microsoft.AspNetCore.Identity;
-using Smartclean.infrastructure.Data.Seed;
 using Smartclean.core.Entities;
+using Smartclean.infrastructure;
 using Smartclean.infrastructure.Data;
+using Smartclean.infrastructure.Data.Seed;
 
 var builder = WebApplication.CreateBuilder(args);
 

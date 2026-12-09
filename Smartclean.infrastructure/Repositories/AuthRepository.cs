@@ -1,12 +1,12 @@
 ﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
+using Smartclean.core.Constants;
 using Smartclean.core.DTO;
 using Smartclean.core.Entities;
 using Smartclean.core.Interfaces;
 using Smartclean.core.Services;
 using Smartclean.core.Sharing;
 using StackExchange.Redis;
-using Smartclean.core.Constants;
 
 namespace Smartclean.infrastructure.Repositories
 {
@@ -60,10 +60,10 @@ namespace Smartclean.infrastructure.Repositories
             return "Registration successful";
         }
 
-        public async Task SendEmail(string email, 
-            string code, 
-            string component, 
-            string subject, 
+        public async Task SendEmail(string email,
+            string code,
+            string component,
+            string subject,
             string message)
         {
             var frontendUrl = _configuration["AppSettings:FrontendBaseUrl"]

@@ -1,6 +1,5 @@
 ﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
-using Microsoft.EntityFrameworkCore;
 using Smartclean.core.Constants;
 using Smartclean.core.Entities;
 

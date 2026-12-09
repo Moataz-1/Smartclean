@@ -1,10 +1,10 @@
 ﻿using AutoMapper;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Smartclean.API.Helper;
 using Smartclean.core.DTO;
-using Smartclean.core.Interfaces;
-using Microsoft.AspNetCore.Authorization;
 using Smartclean.core.Enums;
+using Smartclean.core.Interfaces;
 
 namespace Smartclean.API.Controllers
 {

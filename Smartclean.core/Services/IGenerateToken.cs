@@ -1,5 +1,4 @@
 ﻿using Smartclean.core.Entities;
-using System.Collections.Generic;
 
 namespace Smartclean.core.Services
 {

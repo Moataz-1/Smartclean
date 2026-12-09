@@ -12,6 +12,7 @@ using Smartclean.infrastructure.Data;
 using Smartclean.infrastructure.Repositories;
 using Smartclean.infrastructure.Services;
 using StackExchange.Redis;
+using System.Security.Claims;
 using System.Text;
 
 namespace Smartclean.infrastructure
@@ -25,7 +26,7 @@ namespace Smartclean.infrastructure
             services.AddScoped(typeof(IGenericRepository<>), typeof(GenricRepositry<>));
 
             services.AddScoped<IAuth, AuthRepository>();
-            services.AddScoped<IUserManagementRepository,UserManagementRepository>();
+            services.AddScoped<IUserManagementRepository, UserManagementRepository>();
             services.AddScoped<ICustomerBasketRepository, CustomerBasketRepositry>();
             services.AddScoped<IUnitOfWork, UnitOfWork>();
 
@@ -67,6 +68,7 @@ namespace Smartclean.infrastructure
                 op.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
             }).AddJwtBearer(op =>
             {
+                op.MapInboundClaims = true;
                 op.RequireHttpsMetadata = false;
                 op.SaveToken = true;
                 op.TokenValidationParameters = new Microsoft.IdentityModel.Tokens.TokenValidationParameters
@@ -77,13 +79,75 @@ namespace Smartclean.infrastructure
                     ValidIssuer = configuration["Token:Issuer"],
                     ValidateAudience = false,
                     ClockSkew = TimeSpan.Zero,
+                    RoleClaimType = ClaimTypes.Role,
+                    NameClaimType = ClaimTypes.Name,
                 };
                 op.Events = new JwtBearerEvents()
                 {
                     OnMessageReceived = context =>
                     {
-                        context.Token = context.Request.Cookies["token"];
+                        context.Token =
+                            context.Request.Cookies["token"];
+
                         return Task.CompletedTask;
+                    },
+
+                    OnTokenValidated = async context =>
+                    {
+                        // 1. Read user ID from JWT
+                        var userId = context.Principal?
+                            .FindFirstValue(
+                                ClaimTypes.NameIdentifier);
+
+                        if (string.IsNullOrWhiteSpace(userId))
+                        {
+                            context.Fail("Invalid user ID");
+                            return;
+                        }
+
+                        // 2. Get UserManager from DI
+                        var userManager = context.HttpContext
+                            .RequestServices
+                            .GetRequiredService<UserManager<AppUser>>();
+
+                        // 3. Check current user in database
+                        var user = await userManager
+                            .FindByIdAsync(userId);
+
+                        if (user == null ||
+                            !user.IsApproved ||
+                            !user.EmailConfirmed)
+                        {
+                            context.Fail("Account is no longer valid");
+                            return;
+                        }
+
+                        // 4. Check password exists
+                        if (!await userManager.HasPasswordAsync(user))
+                        {
+                            context.Fail("Account is not activated");
+                            return;
+                        }
+
+                        // 5. Read current database roles
+                        var currentRoles = await userManager
+                            .GetRolesAsync(user);
+
+                        // 6. Read JWT roles
+                        var tokenRoles = context.Principal!
+                            .FindAll(ClaimTypes.Role)
+                            .Select(claim => claim.Value)
+                            .ToHashSet(StringComparer.Ordinal);
+
+                        // 7. Compare roles
+                        if (currentRoles.Count == 0 ||
+                            !tokenRoles.SetEquals(currentRoles))
+                        {
+                            context.Fail(
+                                "User permissions have changed");
+
+                            return;
+                        }
                     }
                 };
             });

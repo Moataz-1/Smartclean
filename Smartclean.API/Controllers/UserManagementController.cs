@@ -1,4 +1,5 @@
 ﻿using AutoMapper;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Smartclean.API.Helper;
@@ -7,7 +8,6 @@ using Smartclean.core.DTO;
 using Smartclean.core.Enums;
 using Smartclean.core.Interfaces;
 using System.Security.Claims;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 
 namespace Smartclean.API.Controllers
 {
@@ -225,6 +225,69 @@ namespace Smartclean.API.Controllers
                 _ => StatusCode(500, new ResponseAPI(
                     500,
                     "Invitation failed"))
+            };
+        }
+        [Authorize(Roles = AppRoles.SuperAdmin)]
+        [HttpDelete("delete-user/{userId}")]
+        public async Task<IActionResult> DeleteUser(
+    string userId)
+        {
+            var actorId = User.FindFirstValue(
+                ClaimTypes.NameIdentifier);
+
+            if (string.IsNullOrWhiteSpace(actorId))
+            {
+                return Unauthorized();
+            }
+
+            var result = await _work.UserManagement
+                .DeleteUserAsync(userId, actorId);
+
+            return result switch
+            {
+                UserDeletionResult.Success =>
+                    Ok(new ResponseAPI(
+                        200,
+                        "User deleted successfully")),
+
+                UserDeletionResult.Forbidden =>
+                    StatusCode(403, new ResponseAPI(
+                        403,
+                        "Access denied")),
+
+                UserDeletionResult.InvalidUserId =>
+                    BadRequest(new ResponseAPI(
+                        400,
+                        "Invalid user ID")),
+
+                UserDeletionResult.UserNotFound =>
+                    NotFound(new ResponseAPI(
+                        404,
+                        "User not found")),
+
+                UserDeletionResult.SelfDeletionForbidden =>
+                    StatusCode(403, new ResponseAPI(
+                        403,
+                        "You cannot delete your own account")),
+
+                UserDeletionResult.ProtectedAccount =>
+                    StatusCode(403, new ResponseAPI(
+                        403,
+                        "SuperAdmin accounts cannot be deleted")),
+
+                UserDeletionResult.HasRelatedData =>
+                    Conflict(new ResponseAPI(
+                        409,
+                        "User has related data")),
+
+                UserDeletionResult.ConcurrencyConflict =>
+                    Conflict(new ResponseAPI(
+                        409,
+                        "User was modified. Please try again")),
+
+                _ => StatusCode(500, new ResponseAPI(
+                    500,
+                    "User deletion failed"))
             };
         }
     }

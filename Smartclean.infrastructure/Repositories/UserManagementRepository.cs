@@ -1,16 +1,16 @@
 ﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using Smartclean.core.DTO;
-using Smartclean.core.Entities;
-using Smartclean.core.Interfaces;
-using Smartclean.core.Constants;
-using Smartclean.core.Enums;
-using Smartclean.infrastructure.Data;
-using Npgsql;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Npgsql;
+using Smartclean.core.Constants;
+using Smartclean.core.DTO;
+using Smartclean.core.Entities;
+using Smartclean.core.Enums;
+using Smartclean.core.Interfaces;
 using Smartclean.core.Services;
 using Smartclean.core.Sharing;
+using Smartclean.infrastructure.Data;
 using StackExchange.Redis;
 
 namespace Smartclean.infrastructure.Repositories
@@ -539,6 +539,107 @@ namespace Smartclean.infrastructure.Repositories
                 user.Id);
 
             return InvitationStatus.Accepted;
+        }
+        public async Task<UserDeletionResult> DeleteUserAsync(
+    string userId,
+    string actorId)
+        {
+            // 1. Check administrator permissions
+            var actorRoles =
+                await GetActorRolesAsync(actorId);
+
+            if (!actorRoles.Contains(AppRoles.SuperAdmin))
+            {
+                return UserDeletionResult.Forbidden;
+            }
+
+            // 2. Validate target user ID
+            if (string.IsNullOrWhiteSpace(userId))
+            {
+                return UserDeletionResult.InvalidUserId;
+            }
+
+            // 3. Prevent self-deletion
+            if (userId == actorId)
+            {
+                return UserDeletionResult
+                    .SelfDeletionForbidden;
+            }
+
+            // 4. Find target user
+            var user = await _userManager
+                .FindByIdAsync(userId);
+
+            if (user == null)
+            {
+                return UserDeletionResult.UserNotFound;
+            }
+
+            // 5. Protect SuperAdmin accounts
+            var targetRoles =
+                await _userManager.GetRolesAsync(user);
+
+            if (targetRoles.Contains(AppRoles.SuperAdmin))
+            {
+                return UserDeletionResult.ProtectedAccount;
+            }
+
+            // 6. Check related business data
+            var hasAddress = await _context.Addresses
+                .AnyAsync(address =>
+                    address.AppUserId == user.Id);
+
+            if (hasAddress)
+            {
+                return UserDeletionResult.HasRelatedData;
+            }
+
+            try
+            {
+                // 7. Delete user through ASP.NET Identity
+                var deleteResult = await _userManager
+                    .DeleteAsync(user);
+
+                if (!deleteResult.Succeeded)
+                {
+                    if (deleteResult.Errors.Any(error =>
+                        error.Code == "ConcurrencyFailure"))
+                    {
+                        return UserDeletionResult
+                            .ConcurrencyConflict;
+                    }
+
+                    _logger.LogWarning(
+                        "User deletion failed. Actor: {ActorId}, Target: {UserId}",
+                        actorId,
+                        userId);
+
+                    return UserDeletionResult.Failed;
+                }
+
+                // 8. Log successful deletion
+                _logger.LogInformation(
+                    "User deleted. Actor: {ActorId}, Target: {UserId}",
+                    actorId,
+                    userId);
+
+                return UserDeletionResult.Success;
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return UserDeletionResult.ConcurrencyConflict;
+            }
+            catch (DbUpdateException ex)
+                when (ex.InnerException is PostgresException pg &&
+                      pg.SqlState ==
+                      PostgresErrorCodes.ForeignKeyViolation)
+            {
+                _logger.LogWarning(
+                    "User deletion blocked by related data. User: {UserId}",
+                    userId);
+
+                return UserDeletionResult.HasRelatedData;
+            }
         }
     }
 }

@@ -5,7 +5,6 @@ using Smartclean.core.Services;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
-using System.Collections.Generic;
 
 namespace Smartclean.infrastructure.Services
 {

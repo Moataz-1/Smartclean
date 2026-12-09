@@ -23,5 +23,8 @@ namespace Smartclean.core.Interfaces
 
         Task<InvitationStatus> AcceptInvitationAsync(
             AcceptInvitationDTO dto);
+        Task<UserDeletionResult> DeleteUserAsync(
+            string userId,
+            string actorId);
     }
 }
