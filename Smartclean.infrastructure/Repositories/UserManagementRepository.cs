@@ -43,11 +43,11 @@ namespace Smartclean.infrastructure.Repositories
                 })
                 .ToListAsync();
         }
-    }
-    public async Task<UserApprovalResult> ApproveUserAsync(
-    string userId,
-    string role,
-    string actorId)
+    
+        public async Task<UserApprovalResult> ApproveUserAsync(
+        string userId,
+        string role,
+        string actorId)
         {
             // 1. Start transaction
             await using var transaction = await _context.Database
