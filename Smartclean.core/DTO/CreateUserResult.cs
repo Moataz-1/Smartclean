@@ -1,12 +1,8 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+﻿using Smartclean.core.Enums;
 
 namespace Smartclean.core.DTO
 {
-    internal class CreateUserResult
-    {
-    }
+    public record CreateUserResult(
+        UserCreationStatus Status,
+        string? UserId = null);
 }

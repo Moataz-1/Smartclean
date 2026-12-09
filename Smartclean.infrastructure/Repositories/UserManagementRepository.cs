@@ -6,6 +6,7 @@ using Smartclean.core.Interfaces;
 using Smartclean.core.Constants;
 using Smartclean.core.Enums;
 using Smartclean.infrastructure.Data;
+using Npgsql;
 
 namespace Smartclean.infrastructure.Repositories
 {
@@ -153,6 +154,120 @@ namespace Smartclean.infrastructure.Repositories
             await transaction.CommitAsync();
 
             return UserApprovalResult.Success;
+        }
+
+        public async Task<CreateUserResult> CreateUserAsync(
+        CreateUserDTO dto,
+        string actorId)
+        {
+            await using var transaction =
+                await _context.Database.BeginTransactionAsync();
+
+            // 1. Check administrator permissions
+            var actorRoles =
+                await GetActorRolesAsync(actorId);
+
+            bool isSuperAdmin =
+                actorRoles.Contains(AppRoles.SuperAdmin);
+
+            bool isAdmin =
+                actorRoles.Contains(AppRoles.Admin);
+
+            if (!isSuperAdmin && !isAdmin)
+            {
+                return new CreateUserResult(
+                    UserCreationStatus.Forbidden);
+            }
+
+            // 2. Validate requested role
+            if (dto.Role != AppRoles.Admin &&
+                dto.Role != AppRoles.Employee &&
+                dto.Role != AppRoles.Customer)
+            {
+                return new CreateUserResult(
+                    UserCreationStatus.InvalidRole);
+            }
+
+            // 3. Only SuperAdmin can create an Admin
+            if (dto.Role == AppRoles.Admin && !isSuperAdmin)
+            {
+                return new CreateUserResult(
+                    UserCreationStatus.Forbidden);
+            }
+
+            // 4. Validate user data
+            if (string.IsNullOrWhiteSpace(dto.Name) ||
+                string.IsNullOrWhiteSpace(dto.UserName) ||
+                string.IsNullOrWhiteSpace(dto.Email))
+            {
+                return new CreateUserResult(
+                    UserCreationStatus.InvalidUserData);
+            }
+
+            var email = dto.Email.Trim();
+            var userName = dto.UserName.Trim();
+
+            // 5. Check existing email and username
+            if (await _userManager.FindByEmailAsync(email) != null ||
+                await _userManager.FindByNameAsync(userName) != null)
+            {
+                return new CreateUserResult(
+                    UserCreationStatus.DuplicateUser);
+            }
+
+            // 6. Create user object
+            var user = new AppUser
+            {
+                Name = dto.Name.Trim(),
+                UserName = userName,
+                Email = email,
+                EmailConfirmed = false,
+                IsApproved = true,
+                LockoutEnabled = true
+            };
+
+            try
+            {
+                // 7. Create user without password
+                var createResult =
+                    await _userManager.CreateAsync(user);
+
+                if (!createResult.Succeeded)
+                {
+                    bool isDuplicate = createResult.Errors.Any(
+                        error => error.Code == "DuplicateEmail" ||
+                                 error.Code == "DuplicateUserName");
+
+                    return new CreateUserResult(
+                        isDuplicate
+                            ? UserCreationStatus.DuplicateUser
+                            : UserCreationStatus.InvalidUserData);
+                }
+
+                // 8. Assign role
+                var roleResult = await _userManager
+                    .AddToRoleAsync(user, dto.Role);
+
+                if (!roleResult.Succeeded)
+                {
+                    return new CreateUserResult(
+                        UserCreationStatus.Failed);
+                }
+
+                // 9. Commit transaction
+                await transaction.CommitAsync();
+
+                return new CreateUserResult(
+                    UserCreationStatus.Success,
+                    user.Id);
+            }
+            catch (DbUpdateException ex)
+                when (ex.InnerException is PostgresException pg &&
+                      pg.SqlState == PostgresErrorCodes.UniqueViolation)
+            {
+                return new CreateUserResult(
+                    UserCreationStatus.DuplicateUser);
+            }
         }
     }
 }
