@@ -22,13 +22,14 @@ namespace Smartclean.infrastructure.Repositories
 
 
 
-        public ICategoryRepositry CategoryRepositry { get; }
+        public ICategoryRepository CategoryRepository { get; }
         public IPhotoRepositry PhotoRepositry { get; }
         public IProductRepositry ProductRepositry { get; }
 
-        public ICustomerBasketRepositry CustomerBasket { get; }
+        public ICustomerBasketRepository CustomerBasket { get; }
 
         public IAuth Auth { get; }
+        public IUserManagementRepository UserManagement { get; }
 
         public UnitOfWork(
         AppDbContext context,
@@ -50,11 +51,12 @@ namespace Smartclean.infrastructure.Repositories
             _signInManager = signInManager;
             this.token = generateToken;
 
-            CategoryRepositry = new CategoryRepositry(context);
+            CategoryRepository = new CategoryRepository(context);
             PhotoRepositry = new PhotoRepositry(context);
             ProductRepositry = new ProductRepositry(context, _mapper, _imageManagementService);
             CustomerBasket = new CustomerBasketRepositry(redis);
             Auth = new AuthRepository(_userManager, _emailService, _signInManager, token, configuration, redis);
+            UserManagement = new UserManagementRepository(_userManager);
         }
     }
 }

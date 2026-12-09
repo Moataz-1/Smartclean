@@ -231,7 +231,7 @@ namespace Smartclean.infrastructure.Repositories
             return new LoginResultDTO
             {
                 Success = true,
-                Token = _generateToken.GetAndCreateToken(findUser)
+                Token = _generateToken.GetAndCreateToken(findUser, roles)
             };
         }
 

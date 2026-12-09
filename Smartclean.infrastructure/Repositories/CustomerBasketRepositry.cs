@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace Smartclean.infrastructure.Repositories
 {
-    public class CustomerBasketRepositry : ICustomerBasketRepositry
+    public class CustomerBasketRepositry : ICustomerBasketRepository
     {
         private readonly StackExchange.Redis.IDatabase _database;
 

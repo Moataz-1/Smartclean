@@ -25,7 +25,8 @@ namespace Smartclean.infrastructure
             services.AddScoped(typeof(IGenericRepository<>), typeof(GenricRepositry<>));
 
             services.AddScoped<IAuth, AuthRepository>();
-            services.AddScoped<ICustomerBasketRepositry, CustomerBasketRepositry>();
+            services.AddScoped<IUserManagementRepository,UserManagementRepository>();
+            services.AddScoped<ICustomerBasketRepository, CustomerBasketRepositry>();
             services.AddScoped<IUnitOfWork, UnitOfWork>();
 
             services.AddScoped<IEmailService, EmailService>();

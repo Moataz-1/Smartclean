@@ -2,7 +2,7 @@
 
 namespace Smartclean.core.Interfaces
 {
-    public interface ICategoryRepositry : IGenericRepository<Category>
+    public interface ICategoryRepository : IGenericRepository<Category>
     {
         //for futur method
     }

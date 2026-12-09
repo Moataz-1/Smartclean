@@ -2,7 +2,7 @@
 
 namespace Smartclean.core.Interfaces
 {
-    public interface ICustomerBasketRepositry
+    public interface ICustomerBasketRepository
     {
         Task<CustomerBasket> GetBasketAsync(string Id);
         Task<CustomerBasket> UpdateBasketAsync(CustomerBasket basket);

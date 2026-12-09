@@ -4,9 +4,9 @@ using Smartclean.infrastructure.Data;
 
 namespace Smartclean.infrastructure.Repositories
 {
-    public class CategoryRepositry : GenricRepositry<Category>, ICategoryRepositry
+    public class CategoryRepository : GenricRepositry<Category>, ICategoryRepository
     {
-        public CategoryRepositry(AppDbContext context) : base(context)
+        public CategoryRepository(AppDbContext context) : base(context)
         {
         }
     }
