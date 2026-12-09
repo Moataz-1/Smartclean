@@ -7,6 +7,11 @@ using Smartclean.core.Constants;
 using Smartclean.core.Enums;
 using Smartclean.infrastructure.Data;
 using Npgsql;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Smartclean.core.Services;
+using Smartclean.core.Sharing;
+using StackExchange.Redis;
 
 namespace Smartclean.infrastructure.Repositories
 {
@@ -15,13 +20,27 @@ namespace Smartclean.infrastructure.Repositories
     {
         private readonly UserManager<AppUser> _userManager;
         private readonly AppDbContext _context;
+        private readonly IEmailService _emailService;
+        private readonly IConfiguration _configuration;
+        private readonly IConnectionMultiplexer _redis;
+
+        private readonly ILogger<UserManagementRepository>
+            _logger;
 
         public UserManagementRepository(
             UserManager<AppUser> userManager,
-            AppDbContext context)
+            AppDbContext context,
+            IEmailService emailService,
+            IConfiguration configuration,
+            IConnectionMultiplexer redis,
+            ILogger<UserManagementRepository> logger)
         {
             _userManager = userManager;
             _context = context;
+            _emailService = emailService;
+            _configuration = configuration;
+            _redis = redis;
+            _logger = logger;
         }
 
         private async Task<IList<string>> GetActorRolesAsync(string actorId)
@@ -268,6 +287,258 @@ namespace Smartclean.infrastructure.Repositories
                 return new CreateUserResult(
                     UserCreationStatus.DuplicateUser);
             }
+        }
+        private async Task<string> GenerateInvitationTokenAsync(
+    AppUser user)
+        {
+            return await _userManager.GenerateUserTokenAsync(
+                user,
+                TokenOptions.DefaultProvider,
+                InvitationConstants.TokenPurpose);
+        }
+
+        public async Task<InvitationStatus> SendInvitationAsync(
+    string userId,
+    string actorId)
+        {
+            // 1. Check administrator permissions
+            var actorRoles =
+                await GetActorRolesAsync(actorId);
+
+            bool isSuperAdmin =
+                actorRoles.Contains(AppRoles.SuperAdmin);
+
+            bool isAdmin =
+                actorRoles.Contains(AppRoles.Admin);
+
+            if (!isSuperAdmin && !isAdmin)
+            {
+                return InvitationStatus.Forbidden;
+            }
+
+            // 2. Find invited user
+            var user = await _userManager
+                .FindByIdAsync(userId);
+
+            if (user == null)
+            {
+                return InvitationStatus.UserNotFound;
+            }
+
+            // 3. Check target roles
+            var targetRoles =
+                await _userManager.GetRolesAsync(user);
+
+            if (targetRoles.Contains(AppRoles.SuperAdmin))
+            {
+                return InvitationStatus.Forbidden;
+            }
+
+            if (targetRoles.Contains(AppRoles.Admin) &&
+                !isSuperAdmin)
+            {
+                return InvitationStatus.Forbidden;
+            }
+
+            if (targetRoles.Count != 1 ||
+                !targetRoles.Any(role =>
+                    role == AppRoles.Admin ||
+                    role == AppRoles.Employee ||
+                    role == AppRoles.Customer))
+            {
+                return InvitationStatus.NotPending;
+            }
+
+            // 4. Check invitation state
+            if (!user.IsApproved ||
+                user.EmailConfirmed ||
+                string.IsNullOrWhiteSpace(user.Email) ||
+                await _userManager.HasPasswordAsync(user))
+            {
+                return InvitationStatus.NotPending;
+            }
+
+            try
+            {
+                // 5. Validate frontend URL
+                var frontendUrl =
+                    _configuration["AppSettings:FrontendBaseUrl"];
+
+                if (!Uri.TryCreate(
+                        frontendUrl,
+                        UriKind.Absolute,
+                        out var frontendUri) ||
+                    frontendUri.Scheme != Uri.UriSchemeHttps ||
+                    !string.IsNullOrEmpty(frontendUri.Query) ||
+                    !string.IsNullOrEmpty(frontendUri.Fragment))
+                {
+                    throw new InvalidOperationException(
+                        "Invalid frontend URL");
+                }
+
+                // 6. Redis cooldown
+                var database = _redis.GetDatabase();
+
+                var key = $"invitation:{user.Id}";
+
+                var allowed = await database.StringSetAsync(
+                    key,
+                    "1",
+                    expiry: TimeSpan.FromMinutes(
+                        InvitationConstants.ResendCooldownMinutes),
+                    when: When.NotExists);
+
+                if (!allowed)
+                {
+                    return InvitationStatus.TooManyRequests;
+                }
+
+                // 7. Generate invitation token
+                var token =
+                    await GenerateInvitationTokenAsync(user);
+
+                // 8. Build invitation link
+                var encodedUserId =
+                    Uri.EscapeDataString(user.Id);
+
+                var encodedToken =
+                    Uri.EscapeDataString(token);
+
+                var invitationUrl =
+                    $"{frontendUri.AbsoluteUri.TrimEnd('/')}/" +
+                    $"{InvitationConstants.FrontendRoute}" +
+                    $"#userId={encodedUserId}&token={encodedToken}";
+
+                // 9. Create email
+                var emailBody = InvitationEmailBody.Create(
+                    user.Name,
+                    invitationUrl);
+
+                var email = new EmailDTO(
+                    user.Email!,
+                    _configuration["EmailSettings:From"] ?? "",
+                    "Ihre Einladung zu SmartClean",
+                    emailBody);
+
+                // 10. Send invitation
+                await _emailService.SendEmail(email);
+
+                _logger.LogInformation(
+                    "Invitation sent for user {UserId}",
+                    user.Id);
+
+                return InvitationStatus.Sent;
+            }
+            catch (Exception ex)
+                when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(
+                    "Invitation failed for user {UserId}. Error: {Type}",
+                    user.Id,
+                    ex.GetType().Name);
+
+                return InvitationStatus.DeliveryFailed;
+            }
+        }
+        public async Task<InvitationStatus> AcceptInvitationAsync(
+    AcceptInvitationDTO dto)
+        {
+            if (string.IsNullOrWhiteSpace(dto.UserId) ||
+                string.IsNullOrWhiteSpace(dto.Token))
+            {
+                return InvitationStatus.InvalidInvitation;
+            }
+
+            if (string.IsNullOrWhiteSpace(dto.Password) ||
+                dto.Password.Length < 8 ||
+                dto.Password.Length > 128 ||
+                dto.Password != dto.ConfirmPassword)
+            {
+                return InvitationStatus.InvalidPassword;
+            }
+
+            await using var transaction =
+                await _context.Database.BeginTransactionAsync();
+
+            // 1. Find invited user
+            var user = await _userManager
+                .FindByIdAsync(dto.UserId);
+
+            // 2. Validate invitation state
+            if (user == null ||
+                !user.IsApproved ||
+                user.EmailConfirmed ||
+                await _userManager.HasPasswordAsync(user))
+            {
+                return InvitationStatus.InvalidInvitation;
+            }
+
+            // 3. Validate assigned role
+            var roles = await _userManager.GetRolesAsync(user);
+
+            if (roles.Count != 1 ||
+                !roles.Any(role =>
+                    role == AppRoles.Admin ||
+                    role == AppRoles.Employee ||
+                    role == AppRoles.Customer))
+            {
+                return InvitationStatus.InvalidInvitation;
+            }
+
+            // 4. Validate invitation token
+            var tokenValid =
+                await _userManager.VerifyUserTokenAsync(
+                    user,
+                    TokenOptions.DefaultProvider,
+                    InvitationConstants.TokenPurpose,
+                    dto.Token);
+
+            if (!tokenValid)
+            {
+                return InvitationStatus.InvalidInvitation;
+            }
+
+            // 5. Set password
+            var passwordResult =
+                await _userManager.AddPasswordAsync(
+                    user,
+                    dto.Password);
+
+            if (!passwordResult.Succeeded)
+            {
+                if (passwordResult.Errors.Any(
+                    error => error.Code.StartsWith(
+                        "Password",
+                        StringComparison.Ordinal)))
+                {
+                    return InvitationStatus.InvalidPassword;
+                }
+
+                return InvitationStatus.Failed;
+            }
+
+            // 6. Confirm email and clear lockout state
+            user.EmailConfirmed = true;
+            user.AccessFailedCount = 0;
+            user.LockoutEnd = null;
+
+            // 7. Save changes
+            var updateResult =
+                await _userManager.UpdateAsync(user);
+
+            if (!updateResult.Succeeded)
+            {
+                return InvitationStatus.Failed;
+            }
+
+            // 8. Commit transaction
+            await transaction.CommitAsync();
+
+            _logger.LogInformation(
+                "Invitation accepted for user {UserId}",
+                user.Id);
+
+            return InvitationStatus.Accepted;
         }
     }
 }

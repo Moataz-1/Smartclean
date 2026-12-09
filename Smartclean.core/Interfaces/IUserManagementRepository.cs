@@ -16,5 +16,12 @@ namespace Smartclean.core.Interfaces
         Task<CreateUserResult> CreateUserAsync(
             CreateUserDTO dto,
             string actorId);
+
+        Task<InvitationStatus> SendInvitationAsync(
+            string userId,
+            string actorId);
+
+        Task<InvitationStatus> AcceptInvitationAsync(
+            AcceptInvitationDTO dto);
     }
 }

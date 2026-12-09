@@ -112,7 +112,7 @@ namespace Smartclean.API.Controllers
 
         [HttpPost("create-user")]
         public async Task<IActionResult> CreateUser(
-    CreateUserDTO dto)
+            CreateUserDTO dto)
         {
             var actorId = User.FindFirstValue(
                 ClaimTypes.NameIdentifier);
@@ -125,17 +125,31 @@ namespace Smartclean.API.Controllers
             var result = await _work.UserManagement
                 .CreateUserAsync(dto, actorId);
 
+            if (result.Status == UserCreationStatus.Success &&
+            result.UserId != null)
+            {
+                var invitationResult =
+                    await _work.UserManagement.SendInvitationAsync(
+                        result.UserId,
+                        actorId);
+
+                return StatusCode(201, new
+                {
+                    statusCode = 201,
+                    statusMessage = "User created successfully",
+                    userId = result.UserId,
+                    invitationPending = true,
+
+                    invitationSent =
+                        invitationResult == InvitationStatus.Sent,
+
+                    invitationStatus =
+                        invitationResult.ToString()
+                });
+            }
+
             return result.Status switch
             {
-                UserCreationStatus.Success =>
-                    StatusCode(201, new
-                    {
-                        statusCode = 201,
-                        statusMessage = "User created successfully",
-                        userId = result.UserId,
-                        invitationPending = true
-                    }),
-
                 UserCreationStatus.Forbidden =>
                     StatusCode(403, new ResponseAPI(
                         403,
@@ -159,6 +173,58 @@ namespace Smartclean.API.Controllers
                 _ => StatusCode(500, new ResponseAPI(
                     500,
                     "User creation failed"))
+            };
+        }
+        [HttpPost("resend-invitation/{userId}")]
+        public async Task<IActionResult> ResendInvitation(
+    string userId)
+        {
+            var actorId = User.FindFirstValue(
+                ClaimTypes.NameIdentifier);
+
+            if (string.IsNullOrWhiteSpace(actorId))
+            {
+                return Unauthorized();
+            }
+
+            var result = await _work.UserManagement
+                .SendInvitationAsync(userId, actorId);
+
+            return result switch
+            {
+                InvitationStatus.Sent =>
+                    Ok(new ResponseAPI(
+                        200,
+                        "Invitation sent successfully")),
+
+                InvitationStatus.Forbidden =>
+                    StatusCode(403, new ResponseAPI(
+                        403,
+                        "Access denied")),
+
+                InvitationStatus.UserNotFound =>
+                    NotFound(new ResponseAPI(
+                        404,
+                        "User not found")),
+
+                InvitationStatus.NotPending =>
+                    Conflict(new ResponseAPI(
+                        409,
+                        "User is not awaiting invitation")),
+
+                InvitationStatus.TooManyRequests =>
+                    StatusCode(429, new ResponseAPI(
+                        429,
+                        "Please try again later")),
+
+                InvitationStatus.DeliveryFailed =>
+                    StatusCode(503, new ResponseAPI(
+                        503,
+                        "Invitation could not be sent")),
+
+                _ => StatusCode(500, new ResponseAPI(
+                    500,
+                    "Invitation failed"))
             };
         }
     }

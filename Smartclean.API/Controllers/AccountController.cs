@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Mvc;
 using Smartclean.API.Helper;
 using Smartclean.core.DTO;
 using Smartclean.core.Interfaces;
+using Microsoft.AspNetCore.Authorization;
+using Smartclean.core.Enums;
 
 namespace Smartclean.API.Controllers
 {
@@ -66,5 +68,38 @@ namespace Smartclean.API.Controllers
             return result ? Ok(new ResponseAPI(200)) : BadRequest(new ResponseAPI(400));
         }
 
+        [AllowAnonymous]
+        [HttpPost("accept-invitation")]
+        [ResponseCache(
+    NoStore = true,
+    Location = ResponseCacheLocation.None)]
+        public async Task<IActionResult> AcceptInvitation(
+    AcceptInvitationDTO dto)
+        {
+            var result = await _work.UserManagement
+                .AcceptInvitationAsync(dto);
+
+            return result switch
+            {
+                InvitationStatus.Accepted =>
+                    Ok(new ResponseAPI(
+                        200,
+                        "Account activated successfully")),
+
+                InvitationStatus.InvalidInvitation =>
+                    BadRequest(new ResponseAPI(
+                        400,
+                        "Invalid or expired invitation")),
+
+                InvitationStatus.InvalidPassword =>
+                    BadRequest(new ResponseAPI(
+                        400,
+                        "Password does not meet the requirements")),
+
+                _ => StatusCode(500, new ResponseAPI(
+                    500,
+                    "Account activation failed"))
+            };
+        }
     }
 }

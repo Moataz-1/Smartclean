@@ -133,6 +133,15 @@ namespace Smartclean.infrastructure.Repositories
                 };
             }
 
+            if (!await _userManager.HasPasswordAsync(findUser))
+            {
+                return new LoginResultDTO
+                {
+                    Success = false,
+                    ErrorMessage = "Invalid email or password"
+                };
+            }
+
             if (await _userManager.IsLockedOutAsync(findUser))
             {
                 return new LoginResultDTO
@@ -238,8 +247,12 @@ namespace Smartclean.infrastructure.Repositories
         public async Task<bool> SendEmailForForgetPassword(string email)
         {
             var findUser = await _userManager.FindByEmailAsync(email);
-            if (findUser == null)
+            if (findUser == null ||
+                !findUser.EmailConfirmed ||
+                !await _userManager.HasPasswordAsync(findUser))
+            {
                 return false;
+            }
 
             string token = await _userManager.GeneratePasswordResetTokenAsync(findUser);
             await SendEmail(findUser.Email, token, "reset", "Reset Password", "Please reset your password, Click on Button to Reset");
@@ -249,8 +262,12 @@ namespace Smartclean.infrastructure.Repositories
         public async Task<string> ResetPasswort(ResetPasswordDTO resetPasswordDTO)
         {
             var findUser = await _userManager.FindByEmailAsync(resetPasswordDTO.Email);
-            if (findUser == null)
-                return "User not found";
+            if (findUser == null ||
+                !findUser.EmailConfirmed ||
+            !await _userManager.HasPasswordAsync(findUser))
+            {
+                return "Invalid password reset request";
+            }
 
             var result = await _userManager.ResetPasswordAsync(findUser, resetPasswordDTO.Token, resetPasswordDTO.Password);
             if (!result.Succeeded)
@@ -266,7 +283,7 @@ namespace Smartclean.infrastructure.Repositories
             var findUser = await _userManager
                 .FindByEmailAsync(activeAcountDTO.Email);
 
-            if (findUser == null)
+            if (findUser == null || !await _userManager.HasPasswordAsync(findUser))
             {
                 return false;
             }

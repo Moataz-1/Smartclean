@@ -40,7 +40,8 @@ namespace Smartclean.infrastructure.Repositories
         IEmailService emailService,
         SignInManager<AppUser> signInManager,
         IGenerateToken generateToken,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IUserManagementRepository userManagement)
         {
             _context = context;
             _mapper = mapper;
@@ -56,7 +57,7 @@ namespace Smartclean.infrastructure.Repositories
             ProductRepositry = new ProductRepositry(context, _mapper, _imageManagementService);
             CustomerBasket = new CustomerBasketRepositry(redis);
             Auth = new AuthRepository(_userManager, _emailService, _signInManager, token, configuration, redis);
-            UserManagement = new UserManagementRepository(_userManager,_context);
+            UserManagement = userManagement;
         }
     }
 }
