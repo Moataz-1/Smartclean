@@ -12,6 +12,7 @@ using Smartclean.core.Services;
 using Smartclean.core.Sharing;
 using Smartclean.infrastructure.Data;
 using StackExchange.Redis;
+using System.Data;
 
 namespace Smartclean.infrastructure.Repositories
 {
@@ -640,6 +641,192 @@ namespace Smartclean.infrastructure.Repositories
 
                 return UserDeletionResult.HasRelatedData;
             }
+        }
+        public async Task<RoleAssignmentResult> AssignRoleAsync(
+    string userId,
+    string role,
+    string actorId)
+        {
+            try
+            {
+                await using var transaction =
+                    await _context.Database.BeginTransactionAsync(
+                        IsolationLevel.Serializable);
+
+                // 1. Check administrator permissions
+                var actorRoles =
+                    await GetActorRolesAsync(actorId);
+
+                bool isSuperAdmin =
+                    actorRoles.Contains(AppRoles.SuperAdmin);
+
+                bool isAdmin =
+                    actorRoles.Contains(AppRoles.Admin);
+
+                if (actorRoles.Count != 1 ||
+                    (!isSuperAdmin && !isAdmin))
+                {
+                    return RoleAssignmentResult.Forbidden;
+                }
+
+                // 2. Validate target user ID
+                if (string.IsNullOrWhiteSpace(userId))
+                {
+                    return RoleAssignmentResult.InvalidUserId;
+                }
+
+                // 3. Validate requested role
+                if (role != AppRoles.Admin &&
+                    role != AppRoles.Employee &&
+                    role != AppRoles.Customer)
+                {
+                    return RoleAssignmentResult.InvalidRole;
+                }
+
+                // 4. Only SuperAdmin can assign Admin
+                if (role == AppRoles.Admin && !isSuperAdmin)
+                {
+                    return RoleAssignmentResult.Forbidden;
+                }
+
+                // 5. Prevent self-modification
+                if (userId == actorId)
+                {
+                    return RoleAssignmentResult
+                        .SelfModificationForbidden;
+                }
+
+                // 6. Find target user
+                var user = await _userManager
+                    .FindByIdAsync(userId);
+
+                if (user == null)
+                {
+                    return RoleAssignmentResult.UserNotFound;
+                }
+
+                // 7. Get current roles
+                var currentRoles =
+                    await _userManager.GetRolesAsync(user);
+
+                // 8. Protect SuperAdmin
+                if (currentRoles.Contains(AppRoles.SuperAdmin))
+                {
+                    return RoleAssignmentResult.ProtectedAccount;
+                }
+
+                // 9. Protect Admin accounts
+                if (currentRoles.Contains(AppRoles.Admin) &&
+                    !isSuperAdmin)
+                {
+                    return RoleAssignmentResult.Forbidden;
+                }
+
+                // 10. Check account activation
+                if (!user.IsApproved ||
+                    !user.EmailConfirmed ||
+                    !await _userManager.HasPasswordAsync(user))
+                {
+                    return RoleAssignmentResult.UserNotActive;
+                }
+
+                // 11. Validate current role
+                if (currentRoles.Count != 1 ||
+                    !currentRoles.Any(currentRole =>
+                        currentRole == AppRoles.Admin ||
+                        currentRole == AppRoles.Employee ||
+                        currentRole == AppRoles.Customer))
+                {
+                    return RoleAssignmentResult.InvalidCurrentRoles;
+                }
+
+                var oldRole = currentRoles[0];
+
+                // 12. No changes required
+                if (oldRole == role)
+                {
+                    return RoleAssignmentResult.Unchanged;
+                }
+
+                // 13. Remove previous role
+                var removeResult =
+                    await _userManager.RemoveFromRoleAsync(
+                        user,
+                        oldRole);
+
+                if (!removeResult.Succeeded)
+                {
+                    return GetRoleAssignmentFailure(removeResult);
+                }
+
+                // 14. Assign new role
+                var addResult =
+                    await _userManager.AddToRoleAsync(
+                        user,
+                        role);
+
+                if (!addResult.Succeeded)
+                {
+                    return GetRoleAssignmentFailure(addResult);
+                }
+
+                // 15. Invalidate previous authentication state
+                var stampResult =
+                    await _userManager.UpdateSecurityStampAsync(
+                        user);
+
+                if (!stampResult.Succeeded)
+                {
+                    return GetRoleAssignmentFailure(stampResult);
+                }
+
+                // 16. Commit all changes
+                await transaction.CommitAsync();
+
+                // 17. Log successful role change
+                _logger.LogInformation(
+                    "User role changed. Actor: {ActorId}, " +
+                    "Target: {UserId}, OldRole: {OldRole}, " +
+                    "NewRole: {NewRole}",
+                    actorId,
+                    userId,
+                    oldRole,
+                    role);
+
+                return RoleAssignmentResult.Success;
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return RoleAssignmentResult.ConcurrencyConflict;
+            }
+            catch (PostgresException ex)
+                when (ex.SqlState ==
+                          PostgresErrorCodes.SerializationFailure ||
+                      ex.SqlState ==
+                          PostgresErrorCodes.DeadlockDetected)
+            {
+                return RoleAssignmentResult.ConcurrencyConflict;
+            }
+            catch (DbUpdateException ex)
+                when (ex.InnerException is PostgresException pg &&
+                      (pg.SqlState ==
+                           PostgresErrorCodes.SerializationFailure ||
+                       pg.SqlState ==
+                           PostgresErrorCodes.DeadlockDetected))
+            {
+                return RoleAssignmentResult.ConcurrencyConflict;
+            }
+        }
+        private static RoleAssignmentResult GetRoleAssignmentFailure(
+    IdentityResult result)
+        {
+            if (result.Errors.Any(error =>
+                error.Code == "ConcurrencyFailure"))
+            {
+                return RoleAssignmentResult.ConcurrencyConflict;
+            }
+
+            return RoleAssignmentResult.Failed;
         }
     }
 }

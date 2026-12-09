@@ -290,5 +290,86 @@ namespace Smartclean.API.Controllers
                     "User deletion failed"))
             };
         }
+        [HttpPut("assign-role/{userId}")]
+        public async Task<IActionResult> AssignRole(
+    string userId,
+    AssignRoleDTO dto)
+        {
+            var actorId = User.FindFirstValue(
+                ClaimTypes.NameIdentifier);
+
+            if (string.IsNullOrWhiteSpace(actorId))
+            {
+                return Unauthorized();
+            }
+
+            var result = await _work.UserManagement
+                .AssignRoleAsync(
+                    userId,
+                    dto.Role,
+                    actorId);
+
+            return result switch
+            {
+                RoleAssignmentResult.Success =>
+                    Ok(new ResponseAPI(
+                        200,
+                        "User role updated successfully")),
+
+                RoleAssignmentResult.Unchanged =>
+                    Ok(new ResponseAPI(
+                        200,
+                        "User already has this role")),
+
+                RoleAssignmentResult.Forbidden =>
+                    StatusCode(403, new ResponseAPI(
+                        403,
+                        "Access denied")),
+
+                RoleAssignmentResult.InvalidUserId =>
+                    BadRequest(new ResponseAPI(
+                        400,
+                        "Invalid user ID")),
+
+                RoleAssignmentResult.InvalidRole =>
+                    BadRequest(new ResponseAPI(
+                        400,
+                        "Invalid role")),
+
+                RoleAssignmentResult.UserNotFound =>
+                    NotFound(new ResponseAPI(
+                        404,
+                        "User not found")),
+
+                RoleAssignmentResult.SelfModificationForbidden =>
+                    StatusCode(403, new ResponseAPI(
+                        403,
+                        "You cannot change your own role")),
+
+                RoleAssignmentResult.ProtectedAccount =>
+                    StatusCode(403, new ResponseAPI(
+                        403,
+                        "SuperAdmin accounts cannot be modified")),
+
+                RoleAssignmentResult.UserNotActive =>
+                    Conflict(new ResponseAPI(
+                        409,
+                        "User account is not activated")),
+
+                RoleAssignmentResult.InvalidCurrentRoles =>
+                    Conflict(new ResponseAPI(
+                        409,
+                        "Invalid current role configuration")),
+
+                RoleAssignmentResult.ConcurrencyConflict =>
+                    Conflict(new ResponseAPI(
+                        409,
+                        "User was modified. Please try again")),
+
+                _ => StatusCode(500, new ResponseAPI(
+                    500,
+                    "Role assignment failed"))
+            };
+        }
     }
 }

@@ -26,5 +26,9 @@ namespace Smartclean.core.Interfaces
         Task<UserDeletionResult> DeleteUserAsync(
             string userId,
             string actorId);
+        Task<RoleAssignmentResult> AssignRoleAsync(
+            string userId,
+            string role,
+            string actorId);
     }
 }

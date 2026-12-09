@@ -215,16 +215,18 @@ namespace Smartclean.infrastructure.Repositories
 
             var roles = await _userManager.GetRolesAsync(findUser);
 
-            if (!roles.Any(role =>
-                role == AppRoles.SuperAdmin ||
-                role == AppRoles.Admin ||
-                role == AppRoles.Employee ||
-                role == AppRoles.Customer))
+            if (roles.Count != 1 ||
+                !roles.Any(role =>
+                    role == AppRoles.SuperAdmin ||
+                    role == AppRoles.Admin ||
+                    role == AppRoles.Employee ||
+                    role == AppRoles.Customer))
             {
                 return new LoginResultDTO
                 {
                     Success = false,
-                    ErrorMessage = "No valid role assigned to your account."
+                    ErrorMessage =
+                        "Invalid account role configuration."
                 };
             }
 

@@ -5,6 +5,7 @@ using Smartclean.core.Services;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using System.Security.Cryptography;
 
 namespace Smartclean.infrastructure.Services
 {
@@ -12,6 +13,15 @@ namespace Smartclean.infrastructure.Services
     {
         private readonly IConfiguration _configuration;
 
+        internal const string AuthVersionClaim ="auth_version";
+
+        internal static string GetAuthVersion(
+            string securityStamp)
+        {
+            return Convert.ToHexString(
+                SHA256.HashData(
+                    Encoding.UTF8.GetBytes(securityStamp)));
+        }
         public GenerateToken(IConfiguration configuration)
         {
             _configuration = configuration;
@@ -21,6 +31,12 @@ namespace Smartclean.infrastructure.Services
             AppUser user,
             IList<string> roles)
         {
+            if (string.IsNullOrWhiteSpace(user.SecurityStamp))
+            {
+                throw new InvalidOperationException(
+                    "User security stamp is missing.");
+            }
+
             List<Claim> claims = new List<Claim>()
             {
                 new Claim(
@@ -33,7 +49,11 @@ namespace Smartclean.infrastructure.Services
 
                 new Claim(
                     ClaimTypes.Email,
-                    user.Email!)
+                    user.Email!),
+
+                new Claim(
+                    AuthVersionClaim,
+                    GetAuthVersion(user.SecurityStamp))
             };
 
             foreach (var role in roles)

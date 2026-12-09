@@ -14,6 +14,7 @@ using Smartclean.infrastructure.Services;
 using StackExchange.Redis;
 using System.Security.Claims;
 using System.Text;
+using Smartclean.core.Constants;
 
 namespace Smartclean.infrastructure
 {
@@ -122,6 +123,22 @@ namespace Smartclean.infrastructure
                             return;
                         }
 
+                        var tokenAuthVersion = context.Principal?
+                        .FindFirstValue(GenerateToken.AuthVersionClaim);
+
+                        if (string.IsNullOrWhiteSpace(tokenAuthVersion) ||
+                            string.IsNullOrWhiteSpace(user.SecurityStamp) ||
+                            !string.Equals(
+                                tokenAuthVersion,
+                                GenerateToken.GetAuthVersion(user.SecurityStamp),
+                                StringComparison.Ordinal))
+                        {
+                            context.Fail(
+                                "Authentication state has changed");
+
+                            return;
+                        }
+
                         // 4. Check password exists
                         if (!await userManager.HasPasswordAsync(user))
                         {
@@ -140,8 +157,13 @@ namespace Smartclean.infrastructure
                             .ToHashSet(StringComparer.Ordinal);
 
                         // 7. Compare roles
-                        if (currentRoles.Count == 0 ||
-                            !tokenRoles.SetEquals(currentRoles))
+                        if (currentRoles.Count != 1 ||
+                            !currentRoles.Any(role =>
+                                role == AppRoles.SuperAdmin ||
+                                role == AppRoles.Admin ||
+                                role == AppRoles.Employee ||
+                                role == AppRoles.Customer) ||
+                                !tokenRoles.SetEquals(currentRoles))
                         {
                             context.Fail(
                                 "User permissions have changed");
