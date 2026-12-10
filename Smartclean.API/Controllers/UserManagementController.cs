@@ -3,11 +3,10 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Smartclean.API.Helper;
-using Smartclean.core.Constants;
-using Smartclean.core.DTO;
-using Smartclean.core.Enums;
-using Smartclean.core.Interfaces;
-using System.Security.Claims;
+using Smartclean.Domain.Constants;
+using Smartclean.Contracts.DTO;
+using Smartclean.Domain.Enums;
+using Smartclean.Application.Interfaces;
 
 namespace Smartclean.API.Controllers
 {
@@ -27,8 +26,7 @@ namespace Smartclean.API.Controllers
         [HttpGet("pending-users")]
         public async Task<IActionResult> GetPendingUsers()
         {
-            var actorId = User.FindFirstValue(
-                ClaimTypes.NameIdentifier);
+            var actorId = CurrentUserId;
 
             if (string.IsNullOrWhiteSpace(actorId))
             {
@@ -53,8 +51,7 @@ namespace Smartclean.API.Controllers
             string userId,
             ApproveUserDTO dto)
         {
-            var actorId = User.FindFirstValue(
-                ClaimTypes.NameIdentifier);
+            var actorId = CurrentUserId;
 
             if (string.IsNullOrWhiteSpace(actorId))
             {
@@ -114,8 +111,7 @@ namespace Smartclean.API.Controllers
         public async Task<IActionResult> CreateUser(
             CreateUserDTO dto)
         {
-            var actorId = User.FindFirstValue(
-                ClaimTypes.NameIdentifier);
+            var actorId = CurrentUserId;
 
             if (string.IsNullOrWhiteSpace(actorId))
             {
@@ -179,8 +175,7 @@ namespace Smartclean.API.Controllers
         public async Task<IActionResult> ResendInvitation(
     string userId)
         {
-            var actorId = User.FindFirstValue(
-                ClaimTypes.NameIdentifier);
+            var actorId = CurrentUserId;
 
             if (string.IsNullOrWhiteSpace(actorId))
             {
@@ -232,8 +227,7 @@ namespace Smartclean.API.Controllers
         public async Task<IActionResult> DeleteUser(
     string userId)
         {
-            var actorId = User.FindFirstValue(
-                ClaimTypes.NameIdentifier);
+            var actorId = CurrentUserId;
 
             if (string.IsNullOrWhiteSpace(actorId))
             {
@@ -295,8 +289,7 @@ namespace Smartclean.API.Controllers
     string userId,
     AssignRoleDTO dto)
         {
-            var actorId = User.FindFirstValue(
-                ClaimTypes.NameIdentifier);
+            var actorId = CurrentUserId;
 
             if (string.IsNullOrWhiteSpace(actorId))
             {
@@ -349,7 +342,7 @@ namespace Smartclean.API.Controllers
                 RoleAssignmentResult.ProtectedAccount =>
                     StatusCode(403, new ResponseAPI(
                         403,
-                        "SuperAdmin accounts cannot be modified")),
+                  "SuperAdmin accounts cannot be modified")),
 
                 RoleAssignmentResult.UserNotActive =>
                     Conflict(new ResponseAPI(

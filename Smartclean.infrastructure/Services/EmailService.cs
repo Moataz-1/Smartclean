@@ -1,8 +1,8 @@
 ﻿using MailKit;
 using Microsoft.Extensions.Configuration;
 using MimeKit;
-using Smartclean.core.DTO;
-using Smartclean.core.Services;
+using Smartclean.Contracts.DTO;
+using Smartclean.Application.Services;
 
 namespace Smartclean.infrastructure.Services
 {
@@ -48,3 +48,4 @@ namespace Smartclean.infrastructure.Services
         }
     }
 }
+

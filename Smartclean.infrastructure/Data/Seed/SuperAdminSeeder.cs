@@ -1,7 +1,7 @@
 ﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
-using Smartclean.core.Constants;
-using Smartclean.core.Entities;
+using Smartclean.Domain.Constants;
+using Smartclean.Domain.Entities;
 
 namespace Smartclean.infrastructure.Data.Seed
 {

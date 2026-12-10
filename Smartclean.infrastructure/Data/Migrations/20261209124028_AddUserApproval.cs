@@ -37,3 +37,4 @@ namespace Smartclean.infrastructure.Data.Migrations
         }
     }
 }
+

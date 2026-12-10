@@ -7,9 +7,9 @@
             StatusCode = statusCode;
             StatusMessage = message ?? GetMessageFromStatusCode(StatusCode);
         }
-        private string GetMessageFromStatusCode(int statuscode)
+        private string GetMessageFromStatusCode(int statusCode)
         {
-            return statuscode switch
+            return statusCode switch
             {
                 200 => "Done",
                 400 => "Bad Request",
@@ -23,3 +23,4 @@
         public string? StatusMessage { get; set; }
     }
 }
+

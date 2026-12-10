@@ -1,6 +1,6 @@
 ﻿using AutoMapper;
-using Smartclean.core.DTO;
-using Smartclean.core.Entities.Product;
+using Smartclean.Contracts.DTO;
+using Smartclean.Domain.Entities.Product;
 
 namespace Smartclean.API.Mapping
 {
@@ -23,3 +23,4 @@ namespace Smartclean.API.Mapping
         }
     }
 }
+

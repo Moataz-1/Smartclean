@@ -345,3 +345,4 @@ namespace Smartclean.infrastructure.Migrations
         }
     }
 }
+

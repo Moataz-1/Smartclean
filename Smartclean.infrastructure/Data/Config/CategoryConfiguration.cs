@@ -1,6 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using Smartclean.core.Entities.Product;
+using Smartclean.Domain.Entities.Product;
 
 namespace Smartclean.infrastructure.Data.Config
 {
@@ -16,3 +16,4 @@ namespace Smartclean.infrastructure.Data.Config
         }
     }
 }
+

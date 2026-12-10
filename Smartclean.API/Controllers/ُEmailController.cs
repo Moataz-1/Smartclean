@@ -2,9 +2,9 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Smartclean.core.Constants;
-using Smartclean.core.Entities;
-using Smartclean.core.Interfaces;
+using Smartclean.Domain.Constants;
+using Smartclean.Domain.Entities;
+using Smartclean.Application.Interfaces;
 using System.Security.Claims;
 
 namespace Smartclean.API.Controllers

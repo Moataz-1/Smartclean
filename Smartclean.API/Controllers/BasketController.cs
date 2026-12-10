@@ -1,8 +1,8 @@
 ﻿using AutoMapper;
 using Microsoft.AspNetCore.Mvc;
 using Smartclean.API.Helper;
-using Smartclean.core.Entities;
-using Smartclean.core.Interfaces;
+using Smartclean.Domain.Entities;
+using Smartclean.Application.Interfaces;
 
 namespace Smartclean.API.Controllers
 {
@@ -11,8 +11,9 @@ namespace Smartclean.API.Controllers
         public BasketController(IUnitOfWork work, IMapper mapper) : base(work, mapper)
         {
         }
+
         [HttpGet("get-basket-item/{id}")]
-        public async Task<IActionResult> get(string id)
+        public async Task<IActionResult> Get(string id)
         {
             var result = await _work.CustomerBasket.GetBasketAsync(id);
             if (result is null)
@@ -23,14 +24,16 @@ namespace Smartclean.API.Controllers
         }
 
         [HttpPost("update-basket")]
-        public async Task<IActionResult> add(CustomerBasket basket)
+        public async Task<IActionResult> Update(CustomerBasket basket)
         {
-            var _basket = await _work.CustomerBasket.UpdateBasketAsync(basket);
-            return Ok(_basket);
+            var updatedBasket = await _work.CustomerBasket
+                .UpdateBasketAsync(basket);
+
+            return Ok(updatedBasket);
         }
 
         [HttpDelete("delete-basket-item/{id}")]
-        public async Task<IActionResult> delete(string id)
+        public async Task<IActionResult> Delete(string id)
         {
             if (string.IsNullOrWhiteSpace(id))
             {
@@ -44,3 +47,4 @@ namespace Smartclean.API.Controllers
         }
     }
 }
+

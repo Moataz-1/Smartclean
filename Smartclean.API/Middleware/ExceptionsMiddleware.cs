@@ -9,14 +9,19 @@ namespace Smartclean.API.Middleware
     {
         private readonly RequestDelegate _next;
         private readonly IHostEnvironment _environment;
-        private readonly IMemoryCache _memoryCash;
+        private readonly IMemoryCache _memoryCache;
         private readonly TimeSpan _rateLimitWindow = TimeSpan.FromSeconds(30);
-        public ExceptionsMiddleware(RequestDelegate next, IHostEnvironment environment, IMemoryCache memoryCash)
+
+        public ExceptionsMiddleware(
+            RequestDelegate next,
+            IHostEnvironment environment,
+            IMemoryCache memoryCache)
         {
             _next = next;
             _environment = environment;
-            _memoryCash = memoryCash;
+            _memoryCache = memoryCache;
         }
+
         public async Task InvokeAsync(HttpContext context)
         {
             try
@@ -59,25 +64,26 @@ namespace Smartclean.API.Middleware
         private bool IsRequestAllowed(HttpContext context)
         {
             var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-            var cashkey = $"Rate: {ip}";
-            var dateNow = DateTime.Now;
+            var cacheKey = $"Rate: {ip}";
+            var now = DateTime.Now;
 
-            var (timesTamp, count) = _memoryCash.GetOrCreate(cashkey, entry =>
+            var (timestamp, count) = _memoryCache.GetOrCreate(cacheKey, entry =>
             {
                 entry.AbsoluteExpirationRelativeToNow = _rateLimitWindow;
-                return (timesTamp: dateNow, count: 0);
+                return (timestamp: now, count: 0);
             });
-            if (dateNow - timesTamp < _rateLimitWindow)
+
+            if (now - timestamp < _rateLimitWindow)
             {
                 if (count >= 8)
                 {
                     return false;
                 }
-                _memoryCash.Set(cashkey, (timesTamp, count += 1), _rateLimitWindow);
+                _memoryCache.Set(cacheKey, (timestamp, count += 1), _rateLimitWindow);
             }
             else
             {
-                _memoryCash.Set(cashkey, (timesTamp: dateNow, count: 1), _rateLimitWindow);
+                _memoryCache.Set(cacheKey, (timestamp: now, count: 1), _rateLimitWindow);
             }
             return true;
         }
@@ -90,3 +96,4 @@ namespace Smartclean.API.Middleware
         }
     }
 }
+

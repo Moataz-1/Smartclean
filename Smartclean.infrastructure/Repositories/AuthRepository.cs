@@ -1,11 +1,11 @@
 ﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
-using Smartclean.core.Constants;
-using Smartclean.core.DTO;
-using Smartclean.core.Entities;
-using Smartclean.core.Interfaces;
-using Smartclean.core.Services;
-using Smartclean.core.Sharing;
+using Smartclean.Domain.Constants;
+using Smartclean.Contracts.DTO;
+using Smartclean.Domain.Entities;
+using Smartclean.Application.Interfaces;
+using Smartclean.Application.Services;
+using Smartclean.Contracts.Sharing;
 using StackExchange.Redis;
 
 namespace Smartclean.infrastructure.Repositories
@@ -299,3 +299,4 @@ namespace Smartclean.infrastructure.Repositories
         }
     }
 }
+

@@ -1,4 +1,4 @@
-using Smartclean.core.Sharing;
+﻿using Smartclean.Contracts.Sharing;
 
 namespace Smartclean.UnitTests;
 
@@ -11,7 +11,6 @@ public class ProductParamsTests
 
         Assert.Equal(3, parameters.pageSize);
     }
-
     [Fact]
     public void PageSize_IsCappedAtMaximum()
     {
@@ -31,3 +30,4 @@ public class ProductParamsTests
         Assert.Equal(1, parameters.PageNumber);
     }
 }
+

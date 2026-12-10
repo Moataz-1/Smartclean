@@ -1,9 +1,9 @@
 ﻿using AutoMapper;
 using Microsoft.AspNetCore.Mvc;
 using Smartclean.API.Helper;
-using Smartclean.core.DTO;
-using Smartclean.core.Entities.Product;
-using Smartclean.core.Interfaces;
+using Smartclean.Contracts.DTO;
+using Smartclean.Domain.Entities.Product;
+using Smartclean.Application.Interfaces;
 
 namespace Smartclean.API.Controllers
 {
@@ -16,7 +16,7 @@ namespace Smartclean.API.Controllers
         }
 
         [HttpGet("get-all")]
-        public async Task<IActionResult> get()
+        public async Task<IActionResult> GetAll()
         {
             try
             {
@@ -33,7 +33,7 @@ namespace Smartclean.API.Controllers
             }
         }
         [HttpGet("get-by-id/{id}")]
-        public async Task<IActionResult> getbyId(int id)
+        public async Task<IActionResult> GetById(int id)
         {
             try
             {
@@ -48,7 +48,7 @@ namespace Smartclean.API.Controllers
             }
         }
         [HttpPost("add-category")]
-        public async Task<IActionResult> add(CategoryDTO categoryDTO)
+        public async Task<IActionResult> Add(CategoryDTO categoryDTO)
         {
             try
             {
@@ -62,7 +62,7 @@ namespace Smartclean.API.Controllers
             }
         }
         [HttpPut("update-category")]
-        public async Task<IActionResult> update(UpdateCategoryDTO categoryDTO)
+        public async Task<IActionResult> Update(UpdateCategoryDTO categoryDTO)
         {
             try
             {
@@ -76,7 +76,7 @@ namespace Smartclean.API.Controllers
             }
         }
         [HttpDelete("delete-category/{id}")]
-        public async Task<IActionResult> delete(int id)
+        public async Task<IActionResult> Delete(int id)
         {
             try
             {
@@ -97,3 +97,4 @@ namespace Smartclean.API.Controllers
         }
     }
 }
+

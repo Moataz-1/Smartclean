@@ -8,9 +8,10 @@ namespace Smartclean.API.Controllers
     public class ErrorController : ControllerBase
     {
         [HttpGet]
-        public IActionResult Error(int statusCode)
+        public IActionResult GetError(int statusCode)
         {
             return new ObjectResult(new ResponseAPI(statusCode));
         }
     }
 }
+

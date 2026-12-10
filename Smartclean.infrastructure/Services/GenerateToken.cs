@@ -1,7 +1,7 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
-using Smartclean.core.Entities;
-using Smartclean.core.Services;
+using Smartclean.Domain.Entities;
+using Smartclean.Application.Services;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;

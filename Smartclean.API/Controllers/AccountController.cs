@@ -2,9 +2,9 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Smartclean.API.Helper;
-using Smartclean.core.DTO;
-using Smartclean.core.Enums;
-using Smartclean.core.Interfaces;
+using Smartclean.Contracts.DTO;
+using Smartclean.Domain.Enums;
+using Smartclean.Application.Interfaces;
 
 namespace Smartclean.API.Controllers
 {
@@ -103,3 +103,4 @@ namespace Smartclean.API.Controllers
         }
     }
 }
+

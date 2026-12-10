@@ -1,7 +1,7 @@
 ﻿using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
-using Smartclean.core.Entities;
-using Smartclean.core.Entities.Product;
+using Smartclean.Domain.Entities;
+using Smartclean.Domain.Entities.Product;
 using System.Reflection;
 
 namespace Smartclean.infrastructure.Data
@@ -28,3 +28,4 @@ namespace Smartclean.infrastructure.Data
         }
     }
 }
+

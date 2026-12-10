@@ -157,7 +157,7 @@ namespace Smartclean.infrastructure.Data.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
-            modelBuilder.Entity("Smartclean.core.Entities.Address", b =>
+            modelBuilder.Entity("Smartclean.Domain.Entities.Address", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -194,7 +194,7 @@ namespace Smartclean.infrastructure.Data.Migrations
                     b.ToTable("Addresses");
                 });
 
-            modelBuilder.Entity("Smartclean.core.Entities.AppUser", b =>
+            modelBuilder.Entity("Smartclean.Domain.Entities.AppUser", b =>
                 {
                     b.Property<string>("Id")
                         .HasColumnType("text");
@@ -265,7 +265,7 @@ namespace Smartclean.infrastructure.Data.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
-            modelBuilder.Entity("Smartclean.core.Entities.Product.Category", b =>
+            modelBuilder.Entity("Smartclean.Domain.Entities.Product.Category", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -295,7 +295,7 @@ namespace Smartclean.infrastructure.Data.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Smartclean.core.Entities.Product.Photo", b =>
+            modelBuilder.Entity("Smartclean.Domain.Entities.Product.Photo", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -325,7 +325,7 @@ namespace Smartclean.infrastructure.Data.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Smartclean.core.Entities.Product.Product", b =>
+            modelBuilder.Entity("Smartclean.Domain.Entities.Product.Product", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -380,7 +380,7 @@ namespace Smartclean.infrastructure.Data.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<string>", b =>
                 {
-                    b.HasOne("Smartclean.core.Entities.AppUser", null)
+                    b.HasOne("Smartclean.Domain.Entities.AppUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -389,7 +389,7 @@ namespace Smartclean.infrastructure.Data.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserLogin<string>", b =>
                 {
-                    b.HasOne("Smartclean.core.Entities.AppUser", null)
+                    b.HasOne("Smartclean.Domain.Entities.AppUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -404,7 +404,7 @@ namespace Smartclean.infrastructure.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Smartclean.core.Entities.AppUser", null)
+                    b.HasOne("Smartclean.Domain.Entities.AppUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -413,34 +413,34 @@ namespace Smartclean.infrastructure.Data.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<string>", b =>
                 {
-                    b.HasOne("Smartclean.core.Entities.AppUser", null)
+                    b.HasOne("Smartclean.Domain.Entities.AppUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Smartclean.core.Entities.Address", b =>
+            modelBuilder.Entity("Smartclean.Domain.Entities.Address", b =>
                 {
-                    b.HasOne("Smartclean.core.Entities.AppUser", "AppUser")
+                    b.HasOne("Smartclean.Domain.Entities.AppUser", "AppUser")
                         .WithOne("Address")
-                        .HasForeignKey("Smartclean.core.Entities.Address", "AppUserId");
+                        .HasForeignKey("Smartclean.Domain.Entities.Address", "AppUserId");
 
                     b.Navigation("AppUser");
                 });
 
-            modelBuilder.Entity("Smartclean.core.Entities.Product.Photo", b =>
+            modelBuilder.Entity("Smartclean.Domain.Entities.Product.Photo", b =>
                 {
-                    b.HasOne("Smartclean.core.Entities.Product.Product", null)
+                    b.HasOne("Smartclean.Domain.Entities.Product.Product", null)
                         .WithMany("Photos")
                         .HasForeignKey("ProductId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Smartclean.core.Entities.Product.Product", b =>
+            modelBuilder.Entity("Smartclean.Domain.Entities.Product.Product", b =>
                 {
-                    b.HasOne("Smartclean.core.Entities.Product.Category", "Category")
+                    b.HasOne("Smartclean.Domain.Entities.Product.Category", "Category")
                         .WithMany()
                         .HasForeignKey("CategoryId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -449,12 +449,12 @@ namespace Smartclean.infrastructure.Data.Migrations
                     b.Navigation("Category");
                 });
 
-            modelBuilder.Entity("Smartclean.core.Entities.AppUser", b =>
+            modelBuilder.Entity("Smartclean.Domain.Entities.AppUser", b =>
                 {
                     b.Navigation("Address");
                 });
 
-            modelBuilder.Entity("Smartclean.core.Entities.Product.Product", b =>
+            modelBuilder.Entity("Smartclean.Domain.Entities.Product.Product", b =>
                 {
                     b.Navigation("Photos");
                 });
@@ -462,3 +462,4 @@ namespace Smartclean.infrastructure.Data.Migrations
         }
     }
 }
+

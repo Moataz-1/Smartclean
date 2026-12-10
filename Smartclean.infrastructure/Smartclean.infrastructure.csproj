@@ -28,7 +28,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Smartclean.core\Smartclean.core.csproj" />
+    <ProjectReference Include="..\Smartclean.Domain\Smartclean.Domain.csproj" />
+    <ProjectReference Include="..\Smartclean.Contracts\Smartclean.Contracts.csproj" />
+    <ProjectReference Include="..\Smartclean.Application\Smartclean.Application.csproj" />
   </ItemGroup>
 
 </Project>
