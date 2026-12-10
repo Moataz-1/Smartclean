@@ -25,7 +25,7 @@ namespace Smartclean.infrastructure.Repositories
             var result = await _database.StringGetAsync(Id);
             if (!string.IsNullOrEmpty(result))
             {
-                return JsonSerializer.Deserialize<CustomerBasket>(result);
+                return JsonSerializer.Deserialize<CustomerBasket>(result.ToString());
             }
             return null;
         }
