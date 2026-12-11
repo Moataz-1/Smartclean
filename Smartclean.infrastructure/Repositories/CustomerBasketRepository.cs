@@ -1,44 +1,73 @@
-﻿using Smartclean.Domain.Entities;
-using Smartclean.Application.Interfaces;
+﻿using Smartclean.Application.Interfaces;
+using Smartclean.Domain.Entities;
 using StackExchange.Redis;
 using System.Text.Json;
 
 namespace Smartclean.infrastructure.Repositories
 {
-    public class CustomerBasketRepository : ICustomerBasketRepository
+    public class CustomerBasketRepository
+        : ICustomerBasketRepository
     {
-        private readonly StackExchange.Redis.IDatabase _database;
+        private readonly IDatabase _database;
 
-        public CustomerBasketRepository(IConnectionMultiplexer redis)
+        private static readonly TimeSpan BasketExpiration =
+            TimeSpan.FromDays(30);
+
+        public CustomerBasketRepository(
+            IConnectionMultiplexer redis)
         {
             _database = redis.GetDatabase();
         }
 
-        public async Task<bool> DeleteBasketAsync(string id)
+        private static string GetBasketKey(string userId)
         {
-            var result = await _database.KeyDeleteAsync(id);
-            return result;
+            ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+
+            return $"smartclean:basket:{userId}";
         }
 
-        public async Task<CustomerBasket> GetBasketAsync(string Id)
+        public async Task<CustomerBasket?> GetBasketAsync(
+            string userId)
         {
-            var result = await _database.StringGetAsync(Id);
-            if (!string.IsNullOrEmpty(result))
+            var key = GetBasketKey(userId);
+
+            var result = await _database.StringGetAsync(key);
+
+            if (result.IsNullOrEmpty)
             {
-                return JsonSerializer.Deserialize<CustomerBasket>(result.ToString());
+                return null;
             }
-            return null;
+
+            return JsonSerializer
+                .Deserialize<CustomerBasket>(
+                    result.ToString());
         }
 
-        public async Task<CustomerBasket> UpdateBasketAsync(CustomerBasket basket)
+        public async Task<CustomerBasket?> UpdateBasketAsync(
+            string userId,
+            List<BasketItem> items)
         {
-            var _basket = await _database.StringSetAsync(basket.Id, JsonSerializer.Serialize(basket), TimeSpan.FromDays(30));
-            if (_basket)
+            var key = GetBasketKey(userId);
+
+            var basket = new CustomerBasket(userId)
             {
-                return await GetBasketAsync(basket.Id);
-            }
-            return null;
+                Items = items
+            };
+
+            var result = await _database.StringSetAsync(
+                key,
+                JsonSerializer.Serialize(basket),
+                BasketExpiration);
+
+            return result ? basket : null;
+        }
+
+        public async Task<bool> DeleteBasketAsync(
+            string userId)
+        {
+            var key = GetBasketKey(userId);
+
+            return await _database.KeyDeleteAsync(key);
         }
     }
 }
-

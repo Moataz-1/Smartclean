@@ -4,7 +4,12 @@ namespace Smartclean.Contracts.DTO
 {
     public record ResetPasswordDTO : LoginDTO
     {
-        public string Token { get; set; }
+        [Required]
+        public required string Token { get; set; }
+
+        [Required]
+        [Compare(nameof(Password))]
+        public required string ConfirmPassword { get; set; }
     }
     public record LoginDTO
     {

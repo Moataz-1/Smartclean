@@ -1,7 +1,3 @@
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
-using System.Security.Cryptography;
-using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
@@ -9,6 +5,10 @@ using Smartclean.API.Controllers;
 using Smartclean.Domain.Constants;
 using Smartclean.Domain.Entities;
 using Smartclean.infrastructure.Services;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace Smartclean.UnitTests;
 
@@ -16,6 +16,7 @@ public class AuthenticationSecurityTests
 {
     private const string SigningSecret = "test-only-signing-key-with-at-least-64-characters-for-hmac-sha256";
     private const string Issuer = "https://smartclean.test";
+    private const string Audience = "Smartclean.API";
 
     [Fact]
     public void GeneratedJwt_HasValidSignatureIssuerExpiryRoleAndAuthVersion()
@@ -43,15 +44,18 @@ public class AuthenticationSecurityTests
                     Encoding.UTF8.GetBytes(SigningSecret)),
                 ValidateIssuer = true,
                 ValidIssuer = Issuer,
-                ValidateAudience = false,
+                ValidateAudience = true,
+                ValidAudience = Audience,
                 ValidateLifetime = true,
                 ClockSkew = TimeSpan.Zero,
                 RoleClaimType = ClaimTypes.Role
             },
             out var validatedToken);
 
-        Assert.IsType<JwtSecurityToken>(validatedToken);
-        Assert.Equal(Issuer, validatedToken.Issuer);
+        var jwt = Assert.IsType<JwtSecurityToken>(
+    validatedToken);
+
+        Assert.Contains(Audience, jwt.Audiences);
         Assert.InRange(
             validatedToken.ValidTo,
             beforeGeneration.AddMinutes(59),
@@ -94,7 +98,8 @@ public class AuthenticationSecurityTests
                         Encoding.UTF8.GetBytes(SigningSecret)),
                     ValidateIssuer = true,
                     ValidIssuer = Issuer,
-                    ValidateAudience = false
+                    ValidateAudience = true,
+                    ValidAudience = Audience
                 },
                 out _));
     }
@@ -159,7 +164,8 @@ public class AuthenticationSecurityTests
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Token:Secret"] = SigningSecret,
-                ["Token:Issuer"] = Issuer
+                ["Token:Issuer"] = Issuer,
+                ["Token:Audience"] = Audience
             })
             .Build();
 }

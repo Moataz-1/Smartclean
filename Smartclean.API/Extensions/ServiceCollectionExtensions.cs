@@ -1,4 +1,8 @@
-﻿using Microsoft.Extensions.FileProviders;
+﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.FileProviders;
+
 
 namespace Smartclean.API.Extensions;
 
@@ -21,12 +25,39 @@ public static class ServiceCollectionExtensions
         });
 
         services.AddMemoryCache();
-        services.AddControllers();
+        services.AddControllersWithViews(options =>
+        {
+            options.Filters.Add(
+                new AutoValidateAntiforgeryTokenAttribute());
+        });
+        services.AddAntiforgery(options =>
+        {
+            options.HeaderName = "X-CSRF-TOKEN";
+
+            options.Cookie.Name =
+                "__Host-Smartclean.Antiforgery";
+
+            options.Cookie.HttpOnly = true;
+
+            options.Cookie.SecurePolicy =
+                CookieSecurePolicy.Always;
+
+            options.Cookie.SameSite =
+                SameSiteMode.Strict;
+
+            options.Cookie.Path = "/";
+        });
+        services.AddAuthorizationBuilder()
+                .SetFallbackPolicy(
+        new AuthorizationPolicyBuilder(
+            JwtBearerDefaults.AuthenticationScheme)
+                .RequireAuthenticatedUser()
+                .Build());
         services.AddSingleton<IFileProvider>(environment.WebRootFileProvider);
         services.AddEndpointsApiExplorer();
         services.AddSwaggerGen();
         services.AddAutoMapper(_ => { }, AppDomain.CurrentDomain.GetAssemblies());
-
+        services.AddSmartcleanRateLimiting();
         return services;
     }
 }

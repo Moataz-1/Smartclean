@@ -1,50 +1,91 @@
 ﻿using AutoMapper;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Smartclean.API.Helper;
-using Smartclean.Domain.Entities;
 using Smartclean.Application.Interfaces;
+using Smartclean.Contracts.DTO;
+using Smartclean.Domain.Constants;
+using Smartclean.Domain.Entities;
 
 namespace Smartclean.API.Controllers
 {
+    [Authorize(
+        AuthenticationSchemes =
+            JwtBearerDefaults.AuthenticationScheme,
+        Roles = AppRoles.Customer)]
     public class BasketController : BaseController
     {
-        public BasketController(IUnitOfWork work, IMapper mapper) : base(work, mapper)
+        public BasketController(
+            IUnitOfWork work,
+            IMapper mapper)
+            : base(work, mapper)
         {
         }
 
-        [HttpGet("get-basket-item/{id}")]
-        public async Task<IActionResult> Get(string id)
+        [HttpGet("get-basket-item")]
+        public async Task<IActionResult> Get()
         {
-            var result = await _work.CustomerBasket.GetBasketAsync(id);
-            if (result is null)
+            var userId = CurrentUserId;
+
+            if (string.IsNullOrWhiteSpace(userId))
             {
-                return Ok(new CustomerBasket());
+                return Unauthorized();
             }
-            return Ok(result);
+
+            var basket = await _work.CustomerBasket
+                .GetBasketAsync(userId);
+
+            return Ok(
+                basket ?? new CustomerBasket(userId));
         }
 
         [HttpPost("update-basket")]
-        public async Task<IActionResult> Update(CustomerBasket basket)
+        public async Task<IActionResult> Update(
+            UpdateBasketDTO dto)
         {
-            var updatedBasket = await _work.CustomerBasket
-                .UpdateBasketAsync(basket);
+            var userId = CurrentUserId;
 
-            return Ok(updatedBasket);
-        }
-
-        [HttpDelete("delete-basket-item/{id}")]
-        public async Task<IActionResult> Delete(string id)
-        {
-            if (string.IsNullOrWhiteSpace(id))
+            if (string.IsNullOrWhiteSpace(userId))
             {
-                return BadRequest(new ResponseAPI(400, "Basket id is required"));
+                return Unauthorized();
             }
 
-            var result = await _work.CustomerBasket.DeleteBasketAsync(id);
+            var basket = await _work.CustomerBasket
+                .UpdateBasketAsync(userId, dto.Items);
+
+            if (basket is null)
+            {
+                return StatusCode(
+                    503,
+                    new ResponseAPI(
+                        503,
+                        "Basket could not be saved"));
+            }
+
+            return Ok(basket);
+        }
+
+        [HttpDelete("delete-basket-item")]
+        public async Task<IActionResult> Delete()
+        {
+            var userId = CurrentUserId;
+
+            if (string.IsNullOrWhiteSpace(userId))
+            {
+                return Unauthorized();
+            }
+
+            var result = await _work.CustomerBasket
+                .DeleteBasketAsync(userId);
+
             return result
-                ? Ok(new ResponseAPI(200, "Basket deleted"))
-                : NotFound(new ResponseAPI(404, "Basket not found"));
+                ? Ok(new ResponseAPI(
+                    200,
+                    "Basket deleted"))
+                : NotFound(new ResponseAPI(
+                    404,
+                    "Basket not found"));
         }
     }
 }
-

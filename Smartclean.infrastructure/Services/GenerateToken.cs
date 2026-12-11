@@ -1,11 +1,12 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
-using Smartclean.Domain.Entities;
 using Smartclean.Application.Services;
+using Smartclean.Domain.Constants;
+using Smartclean.Domain.Entities;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
-using System.Text;
 using System.Security.Cryptography;
+using System.Text;
 
 namespace Smartclean.infrastructure.Services
 {
@@ -13,7 +14,7 @@ namespace Smartclean.infrastructure.Services
     {
         private readonly IConfiguration _configuration;
 
-        internal const string AuthVersionClaim ="auth_version";
+        internal const string AuthVersionClaim = "auth_version";
 
         internal static string GetAuthVersion(
             string securityStamp)
@@ -77,15 +78,23 @@ namespace Smartclean.infrastructure.Services
             var now = DateTime.UtcNow;
 
             SecurityTokenDescriptor tokenDescriptor =
-                new SecurityTokenDescriptor()
-                {
-                    Subject = new ClaimsIdentity(claims),
-                    Expires = now.AddHours(1),
-                    Issuer = _configuration["Token:Issuer"],
-                    SigningCredentials = credentials,
-                    NotBefore = now,
-                    IssuedAt = now
-                };
+    new SecurityTokenDescriptor()
+    {
+        Subject = new ClaimsIdentity(claims),
+        Expires = now.Add(AuthenticationConstants.TokenLifetime),
+
+        Issuer = _configuration["Token:Issuer"]
+            ?? throw new InvalidOperationException(
+                "JWT Issuer is missing."),
+
+        Audience = _configuration["Token:Audience"]
+            ?? throw new InvalidOperationException(
+                "JWT Audience is missing."),
+
+        SigningCredentials = credentials,
+        NotBefore = now,
+        IssuedAt = now
+    };
 
             JwtSecurityTokenHandler handler =
                 new JwtSecurityTokenHandler();

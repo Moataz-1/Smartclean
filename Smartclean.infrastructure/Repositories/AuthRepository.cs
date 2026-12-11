@@ -1,11 +1,12 @@
 ﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
-using Smartclean.Domain.Constants;
-using Smartclean.Contracts.DTO;
-using Smartclean.Domain.Entities;
+using Microsoft.Extensions.Logging;
 using Smartclean.Application.Interfaces;
 using Smartclean.Application.Services;
+using Smartclean.Contracts.DTO;
 using Smartclean.Contracts.Sharing;
+using Smartclean.Domain.Constants;
+using Smartclean.Domain.Entities;
 using StackExchange.Redis;
 
 namespace Smartclean.infrastructure.Repositories
@@ -18,13 +19,17 @@ namespace Smartclean.infrastructure.Repositories
         private readonly IGenerateToken _generateToken;
         private readonly IConfiguration _configuration;
         private readonly IConnectionMultiplexer _redis;
+        private readonly ILogger<AuthRepository> _logger;
+        private static readonly TimeSpan PasswordResetCooldown =
+            TimeSpan.FromMinutes(5);
 
         public AuthRepository(UserManager<AppUser> userManager,
             IEmailService emailService,
             SignInManager<AppUser> signInManager,
             IGenerateToken generateToken,
             IConfiguration configuration,
-            IConnectionMultiplexer redis)
+            IConnectionMultiplexer redis,
+            ILogger<AuthRepository> logger)
         {
             _userManager = userManager;
             _emailService = emailService;
@@ -32,6 +37,7 @@ namespace Smartclean.infrastructure.Repositories
             _generateToken = generateToken;
             _configuration = configuration;
             _redis = redis;
+            _logger = logger;
         }
         public async Task<string> RegisterAsync(RegisterDTO registerDTO)
         {
@@ -190,10 +196,10 @@ namespace Smartclean.infrastructure.Repositories
             }
 
             var result = await _signInManager.CheckPasswordSignInAsync(
-    findUser,
-    loginDTO.Password,
-    lockoutOnFailure: true
-);
+                findUser,
+                loginDTO.Password,
+                lockoutOnFailure: true
+             );
 
             if (!result.Succeeded)
             {
@@ -246,37 +252,135 @@ namespace Smartclean.infrastructure.Repositories
             };
         }
 
-        public async Task<bool> SendEmailForForgetPassword(string email)
+        public async Task<bool> LogoutAsync(string userId)
         {
-            var findUser = await _userManager.FindByEmailAsync(email);
-            if (findUser == null ||
-                !findUser.EmailConfirmed ||
-                !await _userManager.HasPasswordAsync(findUser))
+            if (string.IsNullOrWhiteSpace(userId))
             {
                 return false;
             }
 
-            string token = await _userManager.GeneratePasswordResetTokenAsync(findUser);
-            await SendEmail(findUser.Email, token, "reset", "Reset Password", "Please reset your password, Click on Button to Reset");
-            return true;
+            var user = await _userManager.FindByIdAsync(userId);
+
+            if (user is null)
+            {
+                return false;
+            }
+
+            var result = await _userManager
+                .UpdateSecurityStampAsync(user);
+
+            return result.Succeeded;
         }
 
-        public async Task<string> ResetPasswort(ResetPasswordDTO resetPasswordDTO)
+        public async Task SendEmailForForgetPassword(string email)
         {
-            var findUser = await _userManager.FindByEmailAsync(resetPasswordDTO.Email);
-            if (findUser == null ||
-                !findUser.EmailConfirmed ||
-            !await _userManager.HasPasswordAsync(findUser))
+            if (string.IsNullOrWhiteSpace(email))
             {
-                return "Invalid password reset request";
+                return;
             }
 
-            var result = await _userManager.ResetPasswordAsync(findUser, resetPasswordDTO.Token, resetPasswordDTO.Password);
-            if (!result.Succeeded)
+            try
             {
-                return result.Errors.ToList()[0].Description;
+                var user = await _userManager
+                    .FindByEmailAsync(email.Trim());
+
+                if (user is null ||
+                    !user.EmailConfirmed ||
+                    !await _userManager.HasPasswordAsync(user))
+                {
+                    return;
+                }
+
+                var database = _redis.GetDatabase();
+
+                var key = $"smartclean:password-reset:{user.Id}";
+
+                var allowed = await database.StringSetAsync(
+                    key,
+                    "1",
+                    expiry: PasswordResetCooldown,
+                    when: When.NotExists);
+
+                if (!allowed)
+                {
+                    return;
+                }
+
+                var token = await _userManager
+                    .GeneratePasswordResetTokenAsync(user);
+
+                var frontendUrl =
+                    _configuration["AppSettings:FrontendBaseUrl"];
+
+                if (!Uri.TryCreate(
+                        frontendUrl,
+                        UriKind.Absolute,
+                        out var frontendUri) ||
+                    frontendUri.Scheme != Uri.UriSchemeHttps ||
+                    !string.IsNullOrEmpty(frontendUri.Query) ||
+                    !string.IsNullOrEmpty(frontendUri.Fragment) ||
+                    !string.IsNullOrEmpty(frontendUri.UserInfo))
+                {
+                    throw new InvalidOperationException(
+                        "Invalid frontend URL configuration.");
+                }
+
+                var encodedEmail =
+                    Uri.EscapeDataString(user.Email!);
+
+                var encodedToken =
+                    Uri.EscapeDataString(token);
+
+                var resetUrl =
+                    $"{frontendUri.AbsoluteUri.TrimEnd('/')}/reset" +
+                    $"#email={encodedEmail}&token={encodedToken}";
+
+                var emailDto = new EmailDTO(
+                    user.Email!,
+                    _configuration["EmailSettings:From"]
+                        ?? throw new InvalidOperationException(
+                            "Sender email is missing."),
+                    "SmartClean – Passwort zurücksetzen",
+                    PasswordResetEmailBody.Create(resetUrl));
+
+                await _emailService.SendEmail(emailDto);
             }
-            return "Password reset successful";
+            catch (Exception ex)
+                when (ex is not OperationCanceledException)
+            {
+                _logger.LogError(
+                    "Password reset request failed. Error type: {ErrorType}",
+                    ex.GetType().Name);
+            }
+        }
+
+        public async Task<bool> ResetPasswort(
+    ResetPasswordDTO resetPasswordDTO)
+        {
+            if (string.IsNullOrWhiteSpace(resetPasswordDTO.Email) ||
+                string.IsNullOrWhiteSpace(resetPasswordDTO.Token) ||
+                string.IsNullOrWhiteSpace(resetPasswordDTO.Password) ||
+                resetPasswordDTO.Password != resetPasswordDTO.ConfirmPassword)
+            {
+                return false;
+            }
+
+            var user = await _userManager
+                .FindByEmailAsync(resetPasswordDTO.Email.Trim());
+
+            if (user is null ||
+                !user.EmailConfirmed ||
+                !await _userManager.HasPasswordAsync(user))
+            {
+                return false;
+            }
+
+            var result = await _userManager.ResetPasswordAsync(
+                user,
+                resetPasswordDTO.Token,
+                resetPasswordDTO.Password);
+
+            return result.Succeeded;
         }
 
         public async Task<bool> ActiveAccount(

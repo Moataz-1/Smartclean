@@ -13,13 +13,47 @@ public static class ApplicationBuilderExtensions
         }
 
         app.UseCors("CORSPolicy");
+        app.UseStatusCodePages(async statusContext =>
+        {
+            var context = statusContext.HttpContext;
+
+            var statusCode = context.Response.StatusCode;
+
+            var message = statusCode switch
+            {
+                400 => "Bad request.",
+                401 => "Authentication required.",
+                403 => "Access denied.",
+                404 => "Resource not found.",
+                405 => "Method not allowed.",
+                429 => "Too many requests.",
+                500 => "Internal server error.",
+                503 => "Service unavailable.",
+                _ => "Request failed."
+            };
+
+            context.Response.Headers["Cache-Control"] =
+                "no-store";
+
+            await context.Response.WriteAsJsonAsync(
+                new
+                {
+                    StatusCode = statusCode,
+                    StatusMessage = message,
+                    TraceId = context.TraceIdentifier
+                },
+                cancellationToken: context.RequestAborted);
+        });
         app.UseMiddleware<ExceptionsMiddleware>();
-        app.UseAuthentication();
-        app.UseAuthorization();
         app.UseStaticFiles();
-        app.UseStatusCodePagesWithReExecute("/errors/{0}");
         app.UseHttpsRedirection();
         app.MapControllers();
+        app.UseMiddleware<ExceptionsMiddleware>();
+        app.UseRouting();
+        app.UseCors();
+        app.UseRateLimiter();
+        app.UseAuthentication();
+        app.UseAuthorization();
 
         return app;
     }

@@ -4,9 +4,12 @@ using Smartclean.API.Helper;
 using Smartclean.Contracts.DTO;
 using Smartclean.Domain.Entities.Product;
 using Smartclean.Application.Interfaces;
+using Microsoft.AspNetCore.Authorization;
+using Smartclean.Domain.Constants;
 
 namespace Smartclean.API.Controllers
 {
+    [Authorize]
     [Route("api/[controller]")]
     [ApiController]
     public class CategorysController : BaseController
@@ -47,6 +50,8 @@ namespace Smartclean.API.Controllers
                 return BadRequest(ex.Message);
             }
         }
+
+        [Authorize(Roles = AppRoles.SuperAdmin + "," + AppRoles.Admin)]
         [HttpPost("add-category")]
         public async Task<IActionResult> Add(CategoryDTO categoryDTO)
         {
@@ -61,6 +66,8 @@ namespace Smartclean.API.Controllers
                 return BadRequest(ex.Message);
             }
         }
+
+        [Authorize(Roles = AppRoles.SuperAdmin + "," + AppRoles.Admin)]
         [HttpPut("update-category")]
         public async Task<IActionResult> Update(UpdateCategoryDTO categoryDTO)
         {
@@ -75,6 +82,8 @@ namespace Smartclean.API.Controllers
                 return BadRequest(ex.Message);
             }
         }
+
+        [Authorize(Roles = AppRoles.SuperAdmin + "," + AppRoles.Admin)]
         [HttpDelete("delete-category/{id}")]
         public async Task<IActionResult> Delete(int id)
         {

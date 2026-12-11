@@ -1,12 +1,15 @@
 ﻿using AutoMapper;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Smartclean.API.Helper;
-using Smartclean.Contracts.DTO;
 using Smartclean.Application.Interfaces;
+using Smartclean.Contracts.DTO;
 using Smartclean.Contracts.Sharing;
+using Smartclean.Domain.Constants;
 
 namespace Smartclean.API.Controllers
 {
+    [Authorize]
     public class ProductsController : BaseController
     {
         public ProductsController(
@@ -17,95 +20,68 @@ namespace Smartclean.API.Controllers
         }
 
         [HttpGet("get-all")]
-        public async Task<IActionResult> GetAll([FromQuery] ProductParams productParams)
+        public async Task<IActionResult> GetAll(
+    [FromQuery] ProductParams productParams)
         {
-            try
-            {
+            var products = await _work.ProductRepository
+                .GetAllAsync(productParams);
 
-                var Product = await _work.ProductRepository
-                    .GetAllAsync(productParams);
+            var totalCount = await _work.ProductRepository
+                .CountAsync(productParams);
 
-                var totalCount = await _work.ProductRepository.CountAsync(productParams);
-                return Ok(new Pagination<ProductDTO>(productParams.PageNumber, productParams.pageSize, totalCount, Product));
-            }
-            catch (Exception ex)
-            {
-
-                return BadRequest(ex.Message);
-            }
+            return Ok(new Pagination<ProductDTO>(
+                productParams.PageNumber,
+                productParams.pageSize,
+                totalCount,
+                products));
         }
 
         [HttpGet("get-by-id/{id}")]
         public async Task<IActionResult> GetById(int id)
         {
-            try
+            var product = await _work.ProductRepository.GetByIdAsync(id,
+                x => x.Category, x => x.Photos);
+            if (product is null)
             {
-                var product = await _work.ProductRepository.GetByIdAsync(id,
-                    x => x.Category, x => x.Photos);
-                if (product is null)
-                {
-                    return NotFound(new ResponseAPI(404, "Product not found"));
+                return NotFound(new ResponseAPI(404, "Product not found"));
 
-                }
-                var result = _mapper.Map<ProductDTO>(product);
-                return Ok(result);
             }
-            catch (Exception ex)
-            {
+            var result = _mapper.Map<ProductDTO>(product);
+            return Ok(result);
 
-                return BadRequest(ex.Message);
-            }
         }
 
+        [Authorize(Roles = AppRoles.SuperAdmin + "," + AppRoles.Admin)]
         [HttpPost("add-product")]
         public async Task<IActionResult> Add([FromForm] AddProductDTO productDTO)
         {
-            try
-            {
-                await _work.ProductRepository.AddAsync(productDTO);
-                return Ok(new ResponseAPI(200));
-            }
-            catch (Exception ex)
-            {
-
-                return BadRequest(new ResponseAPI(400, ex.Message));
-            }
+            await _work.ProductRepository.AddAsync(productDTO);
+            return Ok(new ResponseAPI(200));
         }
 
+        [Authorize(Roles = AppRoles.SuperAdmin + "," + AppRoles.Admin)]
         [HttpPut("update-product")]
         public async Task<IActionResult> Update([FromForm] UpdateProductDTO updateProductDTO)
         {
-            try
-            {
-                await _work.ProductRepository.UpdateAsync(updateProductDTO);
-                return Ok(new ResponseAPI(200));
-            }
-            catch (Exception ex)
-            {
 
-                return BadRequest(new ResponseAPI(400, ex.Message));
-            }
+            await _work.ProductRepository.UpdateAsync(updateProductDTO);
+            return Ok(new ResponseAPI(200));
+
+
         }
 
+        [Authorize(Roles = AppRoles.SuperAdmin + "," + AppRoles.Admin)]
         [HttpDelete("delete-product/{id}")]
         public async Task<IActionResult> Delete(int id)
         {
-            try
+            var product = await _work.ProductRepository
+                .GetByIdAsync(id, x => x.Photos, x => x.Category);
+            if (product is null)
             {
-                var product = await _work.ProductRepository
-                    .GetByIdAsync(id, x => x.Photos, x => x.Category);
-                if (product is null)
-                {
-                    return NotFound(new ResponseAPI(404, "Product not found"));
-                }
-                await _work.ProductRepository.DeleteAsync(product);
-                return Ok(new ResponseAPI(200));
+                return NotFound(new ResponseAPI(404, "Product not found"));
             }
-            catch (Exception ex)
-            {
-
-                return BadRequest(new ResponseAPI(400, ex.Message));
-            }
+            await _work.ProductRepository.DeleteAsync(product);
+            return Ok(new ResponseAPI(200));
         }
     }
 }

@@ -1,10 +1,13 @@
 ﻿using AutoMapper;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Smartclean.API.Helper;
-using Smartclean.Contracts.DTO;
-using Smartclean.Domain.Enums;
 using Smartclean.Application.Interfaces;
+using Smartclean.Contracts.DTO;
+using Smartclean.Domain.Constants;
+using Smartclean.Domain.Enums;
 
 namespace Smartclean.API.Controllers
 {
@@ -14,7 +17,25 @@ namespace Smartclean.API.Controllers
         public AccountController(IUnitOfWork work, IMapper mapper) : base(work, mapper)
         {
         }
+
+        [AllowAnonymous]
+        [HttpGet("csrf-token")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        public IActionResult GetCsrfToken(
+        [FromServices] IAntiforgery antiforgery)
+        {
+            var tokens = antiforgery.GetAndStoreTokens(
+                HttpContext);
+
+            return Ok(new
+            {
+                csrfToken = tokens.RequestToken
+            });
+        }
+
+        [AllowAnonymous]
         [HttpPost("Register")]
+        [EnableRateLimiting(RateLimitPolicies.Register)]
         public async Task<IActionResult> Register(RegisterDTO registerDTO)
         {
             var result = await _work.Auth.RegisterAsync(registerDTO);
@@ -25,7 +46,10 @@ namespace Smartclean.API.Controllers
             return BadRequest(new ResponseAPI(400, result));
         }
 
+        [AllowAnonymous]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         [HttpPost("login")]
+        [EnableRateLimiting(RateLimitPolicies.Login)]
         public async Task<IActionResult> login(LoginDTO loginDTO)
         {
             var result = await _work.Auth.LoginAsync(loginDTO);
@@ -38,22 +62,44 @@ namespace Smartclean.API.Controllers
             }
 
             Response.Cookies.Append(
-                "token",
+            AuthenticationConstants.CookieName,
                 result.Token,
-                new CookieOptions
-                {
-                    Secure = true,
-                    HttpOnly = true,
-                    Domain = "localhost",
-                    Expires = DateTime.UtcNow.AddHours(1),
-                    IsEssential = true,
-                    SameSite = SameSiteMode.Strict
-                }
-            );
+            AuthCookieHelper.CreateLoginOptions());
 
             return Ok(new ResponseAPI(200));
         }
 
+        [Authorize]
+        [HttpPost("logout")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        public async Task<IActionResult> Logout()
+        {
+            var userId = CurrentUserId;
+
+            if (string.IsNullOrWhiteSpace(userId))
+            {
+                return Unauthorized();
+            }
+
+            var result = await _work.Auth.LogoutAsync(userId);
+
+            if (!result)
+            {
+                return StatusCode(503, new ResponseAPI(
+                    503,
+                    "Logout could not be completed."));
+            }
+
+            Response.Cookies.Delete(
+                AuthenticationConstants.CookieName,
+                AuthCookieHelper.CreateOptions());
+
+            return Ok(new ResponseAPI(
+                200,
+                "Logout successful"));
+        }
+
+        [AllowAnonymous]
         [HttpPost("avtive-Account")]
         public async Task<IActionResult> active(ActiveAcountDTO accountDTO)
         {
@@ -61,20 +107,46 @@ namespace Smartclean.API.Controllers
             return result ? Ok(new ResponseAPI(200)) : BadRequest(new ResponseAPI(400));
         }
 
-        [HttpGet("send-email-forget-password")]
-        public async Task<IActionResult> forget(string email)
+        [AllowAnonymous]
+        [HttpPost("send-email-forget-password")]
+        [EnableRateLimiting(RateLimitPolicies.ForgotPassword)]
+        public async Task<IActionResult> forget(ForgotPasswordDTO dto)
         {
-            var result = await _work.Auth.SendEmailForForgetPassword(email);
-            return result ? Ok(new ResponseAPI(200)) : BadRequest(new ResponseAPI(400));
+            await _work.Auth
+                .SendEmailForForgetPassword(dto.Email);
+
+            return Ok(new ResponseAPI(
+                200,
+                "If an eligible account exists, " +
+                "a password reset email will be sent."));
+        }
+
+        [AllowAnonymous]
+        [HttpPost("reset-password")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        [EnableRateLimiting(RateLimitPolicies.ResetPassword)]
+        public async Task<IActionResult> ResetPassword(ResetPasswordDTO dto)
+        {
+            var result = await _work.Auth.ResetPasswort(dto);
+
+            if (!result)
+            {
+                return BadRequest(new ResponseAPI(
+                    400,
+                    "Password reset failed. " +
+                    "Check your password requirements or " +
+                    "request a new reset link."));
+            }
+
+            return Ok(new ResponseAPI(
+                200,
+                "Password reset successful"));
         }
 
         [AllowAnonymous]
         [HttpPost("accept-invitation")]
-        [ResponseCache(
-    NoStore = true,
-    Location = ResponseCacheLocation.None)]
-        public async Task<IActionResult> AcceptInvitation(
-    AcceptInvitationDTO dto)
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        public async Task<IActionResult> AcceptInvitation(AcceptInvitationDTO dto)
         {
             var result = await _work.UserManagement
                 .AcceptInvitationAsync(dto);
@@ -98,9 +170,8 @@ namespace Smartclean.API.Controllers
 
                 _ => StatusCode(500, new ResponseAPI(
                     500,
-                    "Account activation failed"))
+                   "Account activation failed"))
             };
         }
     }
 }
-
