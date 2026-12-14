@@ -6,8 +6,8 @@
         public int? CategoryId { get; set; }
 
         public string? Search { get; set; }
-        public int MaxPageSize { get; set; } = 10;
-        private int _pageSize = 3;
+        public int MaxPageSize { get; set; }
+        private int _pageSize;
 
         public int pageSize
         {
@@ -23,4 +23,3 @@
         private int _pageNumber = 1;
     }
 }
-
