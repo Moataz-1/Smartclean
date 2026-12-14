@@ -31,12 +31,17 @@ namespace Smartclean.API.Controllers
         [HttpGet("get-by-id/{id}")]
         public async Task<IActionResult> GetById(int id)
         {
+            var category = await _work.CategoryRepository
+                .GetByIdAsync(id);
 
-            var category = await _work.CategoryRepository.GetByIdAsync(id);
-            if (category == null)
-                return BadRequest(new ResponseAPI(400, $"not found category id = {id}"));
+            if (category is null)
+            {
+                return NotFound(new ResponseAPI(
+                    404,
+                    "Category not found"));
+            }
+
             return Ok(category);
-
         }
 
         [Authorize(Roles = AppRoles.SuperAdmin + "," + AppRoles.Admin)]
