@@ -45,17 +45,14 @@ public static class ApplicationBuilderExtensions
                 cancellationToken: context.RequestAborted);
         });
         app.UseMiddleware<ExceptionsMiddleware>();
+        app.UseAuthorization();
         app.UseStaticFiles();
         app.UseHttpsRedirection();
         app.MapControllers();
-        app.UseMiddleware<ExceptionsMiddleware>();
         app.UseRouting();
         app.UseCors();
         app.UseRateLimiter();
         app.UseAuthentication();
-        app.UseAuthorization();
-
         return app;
     }
 }
-
