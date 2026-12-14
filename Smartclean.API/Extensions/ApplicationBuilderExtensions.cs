@@ -1,22 +1,35 @@
-﻿using Smartclean.API.Middleware;
+﻿
+using Smartclean.API.Middleware;
 
 namespace Smartclean.API.Extensions;
 
 public static class ApplicationBuilderExtensions
 {
-    public static WebApplication UseApiPipeline(this WebApplication app)
+    public static WebApplication UseApiPipeline(
+        this WebApplication app)
     {
+        app.UseMiddleware<ExceptionsMiddleware>();
+
+        if (!app.Environment.IsDevelopment())
+        {
+            app.UseHsts();
+        }
+
+        app.UseHttpsRedirection();
+
         if (app.Environment.IsDevelopment())
         {
             app.UseSwagger();
             app.UseSwaggerUI();
         }
 
+        app.UseRouting();
+
         app.UseCors("CORSPolicy");
+
         app.UseStatusCodePages(async statusContext =>
         {
             var context = statusContext.HttpContext;
-
             var statusCode = context.Response.StatusCode;
 
             var message = statusCode switch
@@ -44,15 +57,17 @@ public static class ApplicationBuilderExtensions
                 },
                 cancellationToken: context.RequestAborted);
         });
-        app.UseMiddleware<ExceptionsMiddleware>();
-        app.UseAuthorization();
-        app.UseStaticFiles();
-        app.UseHttpsRedirection();
-        app.MapControllers();
-        app.UseRouting();
-        app.UseCors();
+
         app.UseRateLimiter();
+
         app.UseAuthentication();
+
+        app.UseAuthorization();
+
+        app.UseStaticFiles();
+
+        app.MapControllers();
+
         return app;
     }
 }
