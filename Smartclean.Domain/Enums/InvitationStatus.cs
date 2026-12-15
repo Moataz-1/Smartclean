@@ -11,6 +11,7 @@
         DeliveryFailed,
         InvalidInvitation,
         InvalidPassword,
-        Failed
+        Failed,
+        Queued
     }
 }

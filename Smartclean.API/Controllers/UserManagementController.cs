@@ -3,10 +3,10 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Smartclean.API.Helper;
-using Smartclean.Domain.Constants;
-using Smartclean.Contracts.DTO;
-using Smartclean.Domain.Enums;
 using Smartclean.Application.Interfaces;
+using Smartclean.Contracts.DTO;
+using Smartclean.Domain.Constants;
+using Smartclean.Domain.Enums;
 
 namespace Smartclean.API.Controllers
 {
@@ -122,25 +122,17 @@ namespace Smartclean.API.Controllers
                 .CreateUserAsync(dto, actorId);
 
             if (result.Status == UserCreationStatus.Success &&
-            result.UserId != null)
+                    result.UserId != null)
             {
-                var invitationResult =
-                    await _work.UserManagement.SendInvitationAsync(
-                        result.UserId,
-                        actorId);
-
                 return StatusCode(201, new
                 {
                     statusCode = 201,
                     statusMessage = "User created successfully",
                     userId = result.UserId,
                     invitationPending = true,
-
-                    invitationSent =
-                        invitationResult == InvitationStatus.Sent,
-
-                    invitationStatus =
-                        invitationResult.ToString()
+                    invitationSent = false,
+                    invitationQueued = true,
+                    invitationStatus = InvitationStatus.Queued.ToString()
                 });
             }
 
@@ -173,7 +165,7 @@ namespace Smartclean.API.Controllers
         }
         [HttpPost("resend-invitation/{userId}")]
         public async Task<IActionResult> ResendInvitation(
-    string userId)
+                string userId)
         {
             var actorId = CurrentUserId;
 
@@ -187,10 +179,10 @@ namespace Smartclean.API.Controllers
 
             return result switch
             {
-                InvitationStatus.Sent =>
-                    Ok(new ResponseAPI(
-                        200,
-                        "Invitation sent successfully")),
+                InvitationStatus.Queued =>
+                StatusCode(202, new ResponseAPI(
+                    202,
+                "Invitation queued successfully")),
 
                 InvitationStatus.Forbidden =>
                     StatusCode(403, new ResponseAPI(
@@ -215,13 +207,14 @@ namespace Smartclean.API.Controllers
                 InvitationStatus.DeliveryFailed =>
                     StatusCode(503, new ResponseAPI(
                         503,
-                        "Invitation could not be sent")),
+                        "Invitation could not be queued")),
 
                 _ => StatusCode(500, new ResponseAPI(
                     500,
                     "Invitation failed"))
             };
         }
+
         [Authorize(Roles = AppRoles.SuperAdmin)]
         [HttpDelete("delete-user/{userId}")]
         public async Task<IActionResult> DeleteUser(

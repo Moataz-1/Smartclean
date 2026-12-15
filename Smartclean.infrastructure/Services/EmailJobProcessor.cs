@@ -1,5 +1,4 @@
-﻿
-using MailKit.Net.Smtp;
+﻿using MailKit.Net.Smtp;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Smartclean.Application.Interfaces;
@@ -100,10 +99,9 @@ namespace Smartclean.infrastructure.Services
                 return EmailJobResult.Skipped;
             }
 
-            var allowed = await AcquirePasswordResetCooldownAsync(
-                user.Id,
-                job.Id,
-                cancellationToken);
+            var allowed = await AcquireSendCooldownAsync(
+                $"smartclean:email-send:confirmation:{user.Id}",
+            job.Id, cancellationToken);
 
             if (!allowed)
                 return EmailJobResult.Skipped;
@@ -147,6 +145,13 @@ namespace Smartclean.infrastructure.Services
 
             cancellationToken.ThrowIfCancellationRequested();
 
+            var allowed = await AcquireSendCooldownAsync(
+            $"smartclean:email-send:confirmation:{user.Id}",
+            job.Id,
+            cancellationToken);
+
+            if (!allowed)
+                return EmailJobResult.Skipped;
             var token = await _userManager
                 .GenerateEmailConfirmationTokenAsync(user);
 
@@ -186,7 +191,12 @@ namespace Smartclean.infrastructure.Services
             {
                 return EmailJobResult.Skipped;
             }
+            var allowed = await AcquireSendCooldownAsync(
+                $"smartclean:email-send:invitation:{user.Id}",
+                job.Id, cancellationToken);
 
+            if (!allowed)
+                return EmailJobResult.Skipped;
             var roles = await _userManager.GetRolesAsync(user);
 
             if (roles.Count != 1 ||
@@ -222,14 +232,12 @@ namespace Smartclean.infrastructure.Services
         }
 
         private async Task<bool>
-            AcquirePasswordResetCooldownAsync(
-                string userId,
+            AcquireSendCooldownAsync(
+                string key,
                 Guid jobId,
                 CancellationToken cancellationToken)
         {
             var database = _redis.GetDatabase();
-
-            var key = $"smartclean:password-reset:{userId}";
 
             const string script = """
                 local current = redis.call('GET', KEYS[1])

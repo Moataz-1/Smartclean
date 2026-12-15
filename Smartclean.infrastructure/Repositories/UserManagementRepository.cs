@@ -1,15 +1,12 @@
 ﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Npgsql;
-using Smartclean.Domain.Constants;
+using Smartclean.Application.Interfaces;
 using Smartclean.Contracts.DTO;
+using Smartclean.Domain.Constants;
 using Smartclean.Domain.Entities;
 using Smartclean.Domain.Enums;
-using Smartclean.Application.Interfaces;
-using Smartclean.Application.Services;
-using Smartclean.Contracts.Sharing;
 using Smartclean.infrastructure.Data;
 using StackExchange.Redis;
 using System.Data;
@@ -20,26 +17,25 @@ namespace Smartclean.infrastructure.Repositories
         : IUserManagementRepository
     {
         private readonly UserManager<AppUser> _userManager;
+
         private readonly AppDbContext _context;
-        private readonly IEmailService _emailService;
-        private readonly IConfiguration _configuration;
+
+        private readonly IEmailQueueRepository _emailQueue;
+
         private readonly IConnectionMultiplexer _redis;
 
-        private readonly ILogger<UserManagementRepository>
-            _logger;
+        private readonly ILogger<UserManagementRepository> _logger;
 
         public UserManagementRepository(
             UserManager<AppUser> userManager,
             AppDbContext context,
-            IEmailService emailService,
-            IConfiguration configuration,
+            IEmailQueueRepository emailQueue,
             IConnectionMultiplexer redis,
             ILogger<UserManagementRepository> logger)
         {
             _userManager = userManager;
             _context = context;
-            _emailService = emailService;
-            _configuration = configuration;
+            _emailQueue = emailQueue;
             _redis = redis;
             _logger = logger;
         }
@@ -274,7 +270,10 @@ namespace Smartclean.infrastructure.Repositories
                         UserCreationStatus.Failed);
                 }
 
-                // 9. Commit transaction
+                // 9. Queue invitation
+                await _emailQueue.EnqueueInvitationAsync(user.Id);
+
+                // 10. Commit transaction
                 await transaction.CommitAsync();
 
                 return new CreateUserResult(
@@ -289,20 +288,11 @@ namespace Smartclean.infrastructure.Repositories
                     UserCreationStatus.DuplicateUser);
             }
         }
-        private async Task<string> GenerateInvitationTokenAsync(
-    AppUser user)
-        {
-            return await _userManager.GenerateUserTokenAsync(
-                user,
-                TokenOptions.DefaultProvider,
-                InvitationConstants.TokenPurpose);
-        }
 
         public async Task<InvitationStatus> SendInvitationAsync(
-    string userId,
-    string actorId)
+            string userId,
+            string actorId)
         {
-            // 1. Check administrator permissions
             var actorRoles =
                 await GetActorRolesAsync(actorId);
 
@@ -317,16 +307,13 @@ namespace Smartclean.infrastructure.Repositories
                 return InvitationStatus.Forbidden;
             }
 
-            // 2. Find invited user
-            var user = await _userManager
-                .FindByIdAsync(userId);
+            var user = await _userManager.FindByIdAsync(userId);
 
-            if (user == null)
+            if (user is null)
             {
                 return InvitationStatus.UserNotFound;
             }
 
-            // 3. Check target roles
             var targetRoles =
                 await _userManager.GetRolesAsync(user);
 
@@ -350,7 +337,6 @@ namespace Smartclean.infrastructure.Repositories
                 return InvitationStatus.NotPending;
             }
 
-            // 4. Check invitation state
             if (!user.IsApproved ||
                 user.EmailConfirmed ||
                 string.IsNullOrWhiteSpace(user.Email) ||
@@ -361,23 +347,6 @@ namespace Smartclean.infrastructure.Repositories
 
             try
             {
-                // 5. Validate frontend URL
-                var frontendUrl =
-                    _configuration["AppSettings:FrontendBaseUrl"];
-
-                if (!Uri.TryCreate(
-                        frontendUrl,
-                        UriKind.Absolute,
-                        out var frontendUri) ||
-                    frontendUri.Scheme != Uri.UriSchemeHttps ||
-                    !string.IsNullOrEmpty(frontendUri.Query) ||
-                    !string.IsNullOrEmpty(frontendUri.Fragment))
-                {
-                    throw new InvalidOperationException(
-                        "Invalid frontend URL");
-                }
-
-                // 6. Redis cooldown
                 var database = _redis.GetDatabase();
 
                 var key = $"invitation:{user.Id}";
@@ -394,53 +363,26 @@ namespace Smartclean.infrastructure.Repositories
                     return InvitationStatus.TooManyRequests;
                 }
 
-                // 7. Generate invitation token
-                var token =
-                    await GenerateInvitationTokenAsync(user);
-
-                // 8. Build invitation link
-                var encodedUserId =
-                    Uri.EscapeDataString(user.Id);
-
-                var encodedToken =
-                    Uri.EscapeDataString(token);
-
-                var invitationUrl =
-                    $"{frontendUri.AbsoluteUri.TrimEnd('/')}/" +
-                    $"{InvitationConstants.FrontendRoute}" +
-                    $"#userId={encodedUserId}&token={encodedToken}";
-
-                // 9. Create email
-                var emailBody = InvitationEmailBody.Create(
-                    user.Name,
-                    invitationUrl);
-
-                var email = new EmailDTO(
-                    user.Email!,
-                    _configuration["EmailSettings:From"] ?? "",
-                    "Ihre Einladung zu SmartClean",
-                    emailBody);
-
-                // 10. Send invitation
-                await _emailService.SendEmail(email);
+                var jobId = await _emailQueue
+                    .EnqueueInvitationAsync(user.Id);
 
                 _logger.LogInformation(
-                    "Invitation sent for user {UserId}",
-                    user.Id);
+                    "Invitation queued. JobId: {JobId}",
+                    jobId);
 
-                return InvitationStatus.Sent;
+                return InvitationStatus.Queued;
             }
             catch (Exception ex)
                 when (ex is not OperationCanceledException)
             {
                 _logger.LogWarning(
-                    "Invitation failed for user {UserId}. Error: {Type}",
-                    user.Id,
+                    "Invitation could not be queued. ErrorType: {ErrorType}",
                     ex.GetType().Name);
 
                 return InvitationStatus.DeliveryFailed;
             }
         }
+
         public async Task<InvitationStatus> AcceptInvitationAsync(
     AcceptInvitationDTO dto)
         {

@@ -6,6 +6,7 @@ namespace Smartclean.Contracts.DTO
     {
         [Required]
         [EmailAddress]
+        [StringLength(256)]
         public required string Email { get; set; }
     }
 }

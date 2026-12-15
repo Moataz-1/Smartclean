@@ -1,12 +1,10 @@
 ﻿using Microsoft.AspNetCore.Identity;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
 using Smartclean.Application.Interfaces;
 using Smartclean.Application.Services;
 using Smartclean.Contracts.DTO;
-using Smartclean.Contracts.Sharing;
 using Smartclean.Domain.Constants;
 using Smartclean.Domain.Entities;
+using Smartclean.infrastructure.Data;
 using StackExchange.Redis;
 
 namespace Smartclean.infrastructure.Repositories
@@ -14,77 +12,79 @@ namespace Smartclean.infrastructure.Repositories
     public class AuthRepository : IAuth
     {
         private readonly UserManager<AppUser> _userManager;
-        private readonly IEmailService _emailService;
-        private readonly SignInManager<AppUser> _signInManager;
-        private readonly IGenerateToken _generateToken;
-        private readonly IConfiguration _configuration;
-        private readonly IConnectionMultiplexer _redis;
-        private readonly ILogger<AuthRepository> _logger;
-        private static readonly TimeSpan PasswordResetCooldown =
-            TimeSpan.FromMinutes(5);
 
-        public AuthRepository(UserManager<AppUser> userManager,
-            IEmailService emailService,
+        private readonly SignInManager<AppUser> _signInManager;
+
+        private readonly IGenerateToken _generateToken;
+
+        private readonly IEmailQueueRepository _emailQueue;
+
+        private readonly AppDbContext _context;
+
+        private readonly IConnectionMultiplexer _redis;
+
+        public AuthRepository(
+            UserManager<AppUser> userManager,
             SignInManager<AppUser> signInManager,
             IGenerateToken generateToken,
-            IConfiguration configuration,
-            IConnectionMultiplexer redis,
-            ILogger<AuthRepository> logger)
+            IEmailQueueRepository emailQueue,
+            AppDbContext context,
+            IConnectionMultiplexer redis)
         {
             _userManager = userManager;
-            _emailService = emailService;
             _signInManager = signInManager;
             _generateToken = generateToken;
-            _configuration = configuration;
+            _emailQueue = emailQueue;
+            _context = context;
             _redis = redis;
-            _logger = logger;
         }
         public async Task<string> RegisterAsync(RegisterDTO registerDTO)
         {
-            if (registerDTO == null)
-                return null;
+            if (registerDTO is null)
+                return "Invalid registration data";
 
-            if (await _userManager.FindByNameAsync(registerDTO.UserName) != null)
+            if (await _userManager.FindByNameAsync(
+                registerDTO.UserName) != null)
+            {
                 return "Username already exists";
+            }
 
-            if (await _userManager.FindByEmailAsync(registerDTO.Email) != null)
+            if (await _userManager.FindByEmailAsync(
+                registerDTO.Email) != null)
+            {
                 return "Email already exists";
+            }
 
-            AppUser user = new AppUser()
+            await using var transaction =
+                await _context.Database.BeginTransactionAsync();
+
+            var user = new AppUser
             {
                 Name = registerDTO.Name,
                 UserName = registerDTO.UserName,
-                Email = registerDTO.Email
+                Email = registerDTO.Email,
+                EmailConfirmed = false,
+                IsApproved = false,
+                LockoutEnabled = true
             };
 
-            var result = await _userManager.CreateAsync(user, registerDTO.Password);
+            var result = await _userManager.CreateAsync(
+                user, registerDTO.Password);
+
             if (!result.Succeeded)
             {
-                return result.Errors.ToList()[0].Description;
+                return result.Errors.First().Description;
             }
-            await SendConfirmationEmailAsync(user);
+
+            await _emailQueue.EnqueueEmailConfirmationAsync(user.Id);
+
+            await transaction.CommitAsync();
+
             return "Registration successful";
         }
 
-        public async Task SendEmail(string email,
-            string code,
-            string component,
-            string subject,
-            string message)
-        {
-            var frontendUrl = _configuration["AppSettings:FrontendBaseUrl"]
-                ?? throw new InvalidOperationException(
-                    "Frontend URL is missing");
-
-            var componentUrl =
-                $"{frontendUrl.TrimEnd('/')}/{component.TrimStart('/')}";
-
-            var result = new EmailDTO(email, "Moatazyazan86@gmail.com", subject,
-                EmailStringBody.send(email, code, componentUrl, message));
-            await _emailService.SendEmail(result);
-        }
-
-        private async Task<bool> SendConfirmationEmailAsync(AppUser user)
+        private async Task<bool> SendConfirmationEmailAsync(
+                        AppUser user)
         {
             var database = _redis.GetDatabase();
 
@@ -94,27 +94,17 @@ namespace Smartclean.infrastructure.Repositories
                 key,
                 "1",
                 expiry: TimeSpan.FromMinutes(5),
-                when: When.NotExists
-            );
+                when: When.NotExists);
 
             if (!allowed)
-            {
                 return false;
-            }
 
-            var token = await _userManager
-                .GenerateEmailConfirmationTokenAsync(user);
-
-            await SendEmail(
-                user.Email!,
-                token,
-                "activ",
-                "Activate Account",
-                "Please confirm your email address"
-            );
+            await _emailQueue.EnqueueEmailConfirmationAsync(user.Id);
 
             return true;
         }
+
+
 
         public async Task<LoginResultDTO> LoginAsync(LoginDTO loginDTO)
         {
@@ -185,13 +175,14 @@ namespace Smartclean.infrastructure.Repositories
                     };
                 }
 
-                var emailSent = await SendConfirmationEmailAsync(findUser);
+                var emailQueued = await SendConfirmationEmailAsync(findUser);
+
                 return new LoginResultDTO
                 {
                     Success = false,
-                    ErrorMessage = emailSent
-                    ? "Please confirm your email. A new email was sent."
-                    : "Please confirm your email or try again later."
+                    ErrorMessage = emailQueued
+                        ? "Please confirm your email. A new email has been queued."
+                        : "Please confirm your email or try again later."
                 };
             }
 
@@ -278,80 +269,7 @@ namespace Smartclean.infrastructure.Repositories
             {
                 return;
             }
-
-            try
-            {
-                var user = await _userManager
-                    .FindByEmailAsync(email.Trim());
-
-                if (user is null ||
-                    !user.EmailConfirmed ||
-                    !await _userManager.HasPasswordAsync(user))
-                {
-                    return;
-                }
-
-                var database = _redis.GetDatabase();
-
-                var key = $"smartclean:password-reset:{user.Id}";
-
-                var allowed = await database.StringSetAsync(
-                    key,
-                    "1",
-                    expiry: PasswordResetCooldown,
-                    when: When.NotExists);
-
-                if (!allowed)
-                {
-                    return;
-                }
-
-                var token = await _userManager
-                    .GeneratePasswordResetTokenAsync(user);
-
-                var frontendUrl =
-                    _configuration["AppSettings:FrontendBaseUrl"];
-
-                if (!Uri.TryCreate(
-                        frontendUrl,
-                        UriKind.Absolute,
-                        out var frontendUri) ||
-                    frontendUri.Scheme != Uri.UriSchemeHttps ||
-                    !string.IsNullOrEmpty(frontendUri.Query) ||
-                    !string.IsNullOrEmpty(frontendUri.Fragment) ||
-                    !string.IsNullOrEmpty(frontendUri.UserInfo))
-                {
-                    throw new InvalidOperationException(
-                        "Invalid frontend URL configuration.");
-                }
-
-                var encodedEmail =
-                    Uri.EscapeDataString(user.Email!);
-
-                var encodedToken =
-                    Uri.EscapeDataString(token);
-
-                var resetUrl =
-                    $"{frontendUri.AbsoluteUri.TrimEnd('/')}/reset" +
-                    $"#email={encodedEmail}&token={encodedToken}";
-
-                var emailDto = new EmailDTO(
-                    user.Email!,
-                    _configuration["EmailSettings:From"]
-                        ?? throw new InvalidOperationException(
-                            "Sender email is missing."),
-                    "SmartClean – Passwort zurücksetzen",
-                    PasswordResetEmailBody.Create(resetUrl));
-
-                await _emailService.SendEmail(emailDto);
-            }
-            catch (Exception ex)
-                when (ex is not OperationCanceledException)
-            {
-                _logger.LogError(
-                    "Password reset request failed. Error type: {ErrorType}",
-                    ex.GetType().Name);
-            }
+            await _emailQueue.EnqueuePasswordResetAsync(email.Trim());
         }
 
         public async Task<bool> ResetPasswort(

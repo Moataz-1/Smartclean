@@ -129,6 +129,9 @@ namespace Smartclean.API.BackgroundServices
 
                 result = EmailJobResult.RetryableFailure;
             }
+            using var completionTimeout =
+            new CancellationTokenSource(
+            TimeSpan.FromSeconds(10));
 
             await using var completionScope =
                 _scopeFactory.CreateAsyncScope();
@@ -144,28 +147,28 @@ namespace Smartclean.API.BackgroundServices
                         job.Id,
                         lockId,
                         EmailJobStatus.Sent,
-                        stoppingToken),
+                        completionTimeout.Token),
 
                 EmailJobResult.Skipped =>
                     await completionRepository.CompleteAsync(
                         job.Id,
                         lockId,
                         EmailJobStatus.Skipped,
-                        stoppingToken),
+                        completionTimeout.Token),
 
                 EmailJobResult.RetryableFailure =>
                     await completionRepository.FailAsync(
                         job.Id,
                         lockId,
                         true,
-                        stoppingToken),
+                        completionTimeout.Token),
 
                 EmailJobResult.PermanentFailure =>
                     await completionRepository.FailAsync(
                         job.Id,
                         lockId,
                         false,
-                        stoppingToken),
+                        completionTimeout.Token),
 
                 _ => throw new ArgumentOutOfRangeException(
                     nameof(result))

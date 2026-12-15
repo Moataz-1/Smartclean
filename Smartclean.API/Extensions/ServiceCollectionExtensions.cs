@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.FileProviders;
+using Smartclean.API.BackgroundServices;
 
 
 namespace Smartclean.API.Extensions;
@@ -58,6 +59,7 @@ public static class ServiceCollectionExtensions
         services.AddSwaggerGen();
         services.AddAutoMapper(_ => { }, AppDomain.CurrentDomain.GetAssemblies());
         services.AddSmartcleanRateLimiting();
+        services.AddHostedService<EmailBackgroundService>();
         return services;
     }
 }
