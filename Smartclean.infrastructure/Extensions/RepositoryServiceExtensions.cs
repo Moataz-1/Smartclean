@@ -1,6 +1,6 @@
-﻿using Smartclean.Application.Interfaces;
+﻿using Microsoft.Extensions.DependencyInjection;
+using Smartclean.Application.Interfaces;
 using Smartclean.Application.Services;
-using Microsoft.Extensions.DependencyInjection;
 using Smartclean.infrastructure.Repositories;
 using Smartclean.infrastructure.Services;
 
@@ -20,6 +20,8 @@ public static class RepositoryServiceExtensions
         services.AddScoped<ICustomerBasketRepository, CustomerBasketRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IEmailService, EmailService>();
+        services.AddScoped<IEmailQueueRepository, EmailQueueRepository>();
+        services.AddScoped<IEmailJobProcessor, EmailJobProcessor>();
         services.AddScoped<IEmailReceiverService, GmailReceiverService>();
         services.AddScoped<IGenerateToken, GenerateToken>();
         services.AddSingleton<IImageManagementService, ImageManagementService>();

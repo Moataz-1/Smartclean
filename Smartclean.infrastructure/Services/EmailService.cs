@@ -1,51 +1,118 @@
-﻿using MailKit;
+﻿
+using MailKit;
+using MailKit.Net.Smtp;
+using MailKit.Security;
 using Microsoft.Extensions.Configuration;
 using MimeKit;
-using Smartclean.Contracts.DTO;
 using Smartclean.Application.Services;
+using Smartclean.Contracts.DTO;
 
 namespace Smartclean.infrastructure.Services
 {
     public class EmailService : IEmailService
     {
         private readonly IConfiguration _configuration;
+
         public EmailService(IConfiguration configuration)
         {
             _configuration = configuration;
         }
-        public async Task SendEmail(EmailDTO emailDTO)
+
+        public async Task SendEmail(
+            EmailDTO emailDTO,
+            CancellationToken cancellationToken = default)
         {
-            MimeMessage message = new MimeMessage();
-            message.From.Add(new MailboxAddress("Smartclean", _configuration["EmailSettings:From"]));
+            ArgumentNullException.ThrowIfNull(emailDTO);
+
+            var host = GetRequiredSetting("EmailSettings:smtp");
+            var from = GetRequiredSetting("EmailSettings:From");
+            var username = GetRequiredSetting("EmailSettings:userName");
+            var password = GetRequiredSetting("EmailSettings:Password");
+
+            if (!int.TryParse(
+                GetRequiredSetting("EmailSettings:Port"),
+                out var port) || port is < 1 or > 65535)
+            {
+                throw new InvalidOperationException(
+                    "Invalid SMTP port.");
+            }
+
+            var message = new MimeMessage();
+
+            message.From.Add(
+                new MailboxAddress("Smartclean", from));
+
+            message.To.Add(
+                MailboxAddress.Parse(emailDTO.To));
+
             message.Subject = emailDTO.Subject;
-            message.To.Add(new MailboxAddress(emailDTO.To, emailDTO.To));
-            message.Body = new TextPart(MimeKit.Text.TextFormat.Html)
+
+            message.Body = new TextPart("html")
             {
                 Text = emailDTO.Content
             };
-            using (var smtp = new MailKit.Net.Smtp.SmtpClient())
-            {
-                try
-                {
-                    await smtp.ConnectAsync(
-                        _configuration["EmailSettings:smtp"],
-                        int.Parse(_configuration["EmailSettings:Port"]), true);
-                    await smtp.AuthenticateAsync(
-                        _configuration["EmailSettings:userName"],
-                        _configuration["EmailSettings:Password"]);
 
-                    await smtp.SendAsync(message);
-                }
-                finally
+            using var timeout =
+                CancellationTokenSource
+                    .CreateLinkedTokenSource(cancellationToken);
+
+            timeout.CancelAfter(TimeSpan.FromSeconds(40));
+
+            using var smtp = new SmtpClient();
+
+            smtp.Timeout = 15000;
+
+            var security = port == 465
+                ? SecureSocketOptions.SslOnConnect
+                : SecureSocketOptions.StartTls;
+
+            await smtp.ConnectAsync(
+                host,
+                port,
+                security,
+                timeout.Token);
+
+            await smtp.AuthenticateAsync(
+                username,
+                password,
+                timeout.Token);
+
+            await smtp.SendAsync(
+                message,
+                timeout.Token);
+
+            // SMTP has accepted the message.
+            // A disconnect failure must not trigger another send.
+            try
+            {
+                if (smtp.IsConnected)
                 {
-                    if (smtp.IsConnected)
-                    {
-                        await smtp.DisconnectAsync(true);
-                    }
+                    using var disconnectTimeout =
+                        new CancellationTokenSource(
+                            TimeSpan.FromSeconds(2));
+
+                    await smtp.DisconnectAsync(
+                        true,
+                        disconnectTimeout.Token);
                 }
             }
+            catch (Exception)
+            {
+                // Best-effort disconnect after successful send.
+            }
+        }
 
+        private string GetRequiredSetting(string key)
+        {
+            var value = _configuration[key];
+
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                throw new InvalidOperationException(
+                    $"Missing configuration: {key}");
+            }
+
+            return value;
         }
     }
 }
-

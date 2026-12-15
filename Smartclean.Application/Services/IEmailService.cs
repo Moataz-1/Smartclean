@@ -4,7 +4,8 @@ namespace Smartclean.Application.Services
 {
     public interface IEmailService
     {
-        Task SendEmail(EmailDTO emailDTO);
+        Task SendEmail(
+            EmailDTO emailDTO,
+            CancellationToken cancellationToken = default);
     }
 }
-
