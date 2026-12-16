@@ -34,7 +34,7 @@ namespace Smartclean.infrastructure.Repositories
 
         public async Task<IReadOnlyList<T>> GetAllAsync() => await _context.Set<T>().AsNoTracking().ToListAsync();
 
-        public async Task<IReadOnlyList<T>> GetAllAsync(params Expression<Func<T, object>>[] include)
+        public async Task<IReadOnlyList<T>> GetAllAsync(params Expression<Func<T, object?>>[] include)
         {
             var query = _context.Set<T>().AsQueryable();
 
@@ -45,13 +45,13 @@ namespace Smartclean.infrastructure.Repositories
             return await query.ToListAsync();
         }
 
-        public async Task<T> GetByIdAsync(int id)
+        public async Task<T?> GetByIdAsync(int id)
         {
             var entity = await _context.Set<T>().FindAsync(id);
             return entity;
         }
 
-        public async Task<T> GetByIdAsync(int id, params Expression<Func<T, object>>[] include)
+        public async Task<T?> GetByIdAsync(int id, params Expression<Func<T, object?>>[] include)
         {
             var query = _context.Set<T>().AsQueryable();
             foreach (var item in include)

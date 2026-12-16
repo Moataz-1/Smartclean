@@ -350,21 +350,21 @@ namespace Smartclean.infrastructure.Repositories
                 var database = _redis.GetDatabase();
 
                 var key = $"invitation:{user.Id}";
-
-                var allowed = await database.StringSetAsync(
+                var enqueue = await RedisCooldownEnqueue.TryEnqueueAsync(
+                    _context,
+                    database,
                     key,
-                    "1",
-                    expiry: TimeSpan.FromMinutes(
+                    TimeSpan.FromMinutes(
                         InvitationConstants.ResendCooldownMinutes),
-                    when: When.NotExists);
+                    () => _emailQueue.EnqueueInvitationAsync(user.Id),
+                    _logger);
 
-                if (!allowed)
+                if (!enqueue.Reserved)
                 {
                     return InvitationStatus.TooManyRequests;
                 }
 
-                var jobId = await _emailQueue
-                    .EnqueueInvitationAsync(user.Id);
+                var jobId = enqueue.JobId;
 
                 _logger.LogInformation(
                     "Invitation queued. JobId: {JobId}",

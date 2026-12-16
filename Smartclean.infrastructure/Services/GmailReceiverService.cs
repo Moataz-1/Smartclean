@@ -16,16 +16,27 @@ namespace Smartclean.Application.Services
         }
         public async Task<List<IncomingEmailDTO>> GetEmailAsync()
         {
+            var emailAddress = _configuration["Gmail:Email"];
+            if (string.IsNullOrWhiteSpace(emailAddress))
+            {
+                throw new InvalidOperationException(
+                    "Required configuration 'Gmail:Email' was not found or is empty.");
+            }
+
+            var password = _configuration["Gmail:Password"];
+            if (string.IsNullOrWhiteSpace(password))
+            {
+                throw new InvalidOperationException(
+                    "Required configuration 'Gmail:Password' was not found or is empty.");
+            }
+
             var emails = new List<IncomingEmailDTO>();
             using var client = new ImapClient();
             client.Timeout = 30000;
 
             await client.ConnectAsync("imap.gmail.com", 993, true);
 
-            await client.AuthenticateAsync(
-                _configuration["Gmail:Email"],
-                _configuration["Gmail:Password"]
-                );
+            await client.AuthenticateAsync(emailAddress, password);
 
             var inbox = client.Inbox;
             await inbox.OpenAsync(FolderAccess.ReadOnly);
@@ -39,7 +50,7 @@ namespace Smartclean.Application.Services
                 emails.Add(new IncomingEmailDTO
                 {
                     From = msg.From.ToString(),
-                    Subject = msg.Subject,
+                    Subject = msg.Subject ?? string.Empty,
                     Content = msg.TextBody ?? msg.HtmlBody ?? string.Empty,
                     ReceivedAt = msg.Date.DateTime
                 });

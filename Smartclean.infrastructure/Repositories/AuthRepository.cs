@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Logging;
 using Smartclean.Application.Interfaces;
 using Smartclean.Application.Services;
 using Smartclean.Contracts.DTO;
@@ -23,13 +24,16 @@ namespace Smartclean.infrastructure.Repositories
 
         private readonly IConnectionMultiplexer _redis;
 
+        private readonly ILogger<AuthRepository>? _logger;
+
         public AuthRepository(
             UserManager<AppUser> userManager,
             SignInManager<AppUser> signInManager,
             IGenerateToken generateToken,
             IEmailQueueRepository emailQueue,
             AppDbContext context,
-            IConnectionMultiplexer redis)
+            IConnectionMultiplexer redis,
+            ILogger<AuthRepository>? logger = null)
         {
             _userManager = userManager;
             _signInManager = signInManager;
@@ -37,6 +41,7 @@ namespace Smartclean.infrastructure.Repositories
             _emailQueue = emailQueue;
             _context = context;
             _redis = redis;
+            _logger = logger;
         }
         public async Task<string> RegisterAsync(RegisterDTO registerDTO)
         {
@@ -89,19 +94,15 @@ namespace Smartclean.infrastructure.Repositories
             var database = _redis.GetDatabase();
 
             var key = $"email-confirmation:{user.Id}";
-
-            var allowed = await database.StringSetAsync(
+            var result = await RedisCooldownEnqueue.TryEnqueueAsync(
+                _context,
+                database,
                 key,
-                "1",
-                expiry: TimeSpan.FromMinutes(5),
-                when: When.NotExists);
+                TimeSpan.FromMinutes(5),
+                () => _emailQueue.EnqueueEmailConfirmationAsync(user.Id),
+                _logger);
 
-            if (!allowed)
-                return false;
-
-            await _emailQueue.EnqueueEmailConfirmationAsync(user.Id);
-
-            return true;
+            return result.Reserved;
         }
 
 

@@ -15,28 +15,28 @@ namespace Smartclean.Contracts.DTO
     {
         [Required]
         [EmailAddress]
-        public string Email { get; set; }
+        public required string Email { get; set; }
 
         [Required]
         [MinLength(8)]
-        public string Password { get; set; }
+        public required string Password { get; set; }
     }
     public record RegisterDTO : LoginDTO
     {
         [Required]
-        public string Name { get; set; }
+        public required string Name { get; set; }
 
         [Required]
-        public string UserName { get; set; }
+        public required string UserName { get; set; }
     }
     public record ActiveAcountDTO
     {
         [Required]
         [EmailAddress]
-        public string Email { get; set; }
+        public required string Email { get; set; }
 
         [Required]
-        public string Token { get; set; }
+        public required string Token { get; set; }
     }
 }
 

@@ -15,9 +15,14 @@ public static class DataServiceExtensions
     {
         services.AddSingleton<IConnectionMultiplexer>(_ =>
         {
-            var redisConfiguration = ConfigurationOptions.Parse(
-                configuration.GetConnectionString("Redis"));
+            var redisConnectionString = configuration.GetConnectionString("Redis");
+            if (string.IsNullOrWhiteSpace(redisConnectionString))
+            {
+                throw new InvalidOperationException(
+                    "Connection string 'Redis' was not found or is empty.");
+            }
 
+            var redisConfiguration = ConfigurationOptions.Parse(redisConnectionString);
             return ConnectionMultiplexer.Connect(redisConfiguration);
         });
 

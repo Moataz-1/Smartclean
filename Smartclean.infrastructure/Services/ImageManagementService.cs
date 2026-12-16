@@ -12,7 +12,7 @@ namespace Smartclean.infrastructure.Services
         {
             this.fileProvider = fileProvider;
         }
-        public async Task<List<string>> AddImageAsync(IFormFileCollection files, string src)
+        public async Task<List<string>> AddImageAsync(IFormFileCollection? files, string src)
         {
             var SaveImageSrc = new List<string>();
             if (files is null || string.IsNullOrWhiteSpace(src))

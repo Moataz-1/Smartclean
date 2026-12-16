@@ -100,7 +100,7 @@ namespace Smartclean.infrastructure.Services
             }
 
             var allowed = await AcquireSendCooldownAsync(
-                $"smartclean:email-send:confirmation:{user.Id}",
+            $"smartclean:password-reset:{user.Id}",
             job.Id, cancellationToken);
 
             if (!allowed)
@@ -191,12 +191,6 @@ namespace Smartclean.infrastructure.Services
             {
                 return EmailJobResult.Skipped;
             }
-            var allowed = await AcquireSendCooldownAsync(
-                $"smartclean:email-send:invitation:{user.Id}",
-                job.Id, cancellationToken);
-
-            if (!allowed)
-                return EmailJobResult.Skipped;
             var roles = await _userManager.GetRolesAsync(user);
 
             if (roles.Count != 1 ||
@@ -209,6 +203,13 @@ namespace Smartclean.infrastructure.Services
             }
 
             cancellationToken.ThrowIfCancellationRequested();
+
+            var allowed = await AcquireSendCooldownAsync(
+                $"smartclean:email-send:invitation:{user.Id}",
+                job.Id, cancellationToken);
+
+            if (!allowed)
+                return EmailJobResult.Skipped;
 
             var token = await _userManager
                 .GenerateUserTokenAsync(
