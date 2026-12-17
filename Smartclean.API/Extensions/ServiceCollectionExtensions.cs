@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.FileProviders;
 using Smartclean.API.BackgroundServices;
+using Smartclean.API.Filters;
 
 
 namespace Smartclean.API.Extensions;
@@ -56,7 +57,10 @@ public static class ServiceCollectionExtensions
                 .Build());
         services.AddSingleton<IFileProvider>(environment.WebRootFileProvider);
         services.AddEndpointsApiExplorer();
-        services.AddSwaggerGen();
+        services.AddSwaggerGen(options =>
+        {
+            options.OperationFilter<CsrfOperationFilter>();
+        });
         services.AddAutoMapper(_ => { }, AppDomain.CurrentDomain.GetAssemblies());
         services.AddSmartcleanRateLimiting();
         services.AddHostedService<EmailBackgroundService>();

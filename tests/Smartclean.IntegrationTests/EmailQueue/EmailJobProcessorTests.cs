@@ -1,11 +1,6 @@
-using System.Net;
 using MailKit.Net.Smtp;
-using MailKit.Security;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using MimeKit;
 using Smartclean.Application.Services;
 using Smartclean.Contracts.DTO;
 using Smartclean.Domain.Constants;
@@ -14,6 +9,7 @@ using Smartclean.Domain.Enums;
 using Smartclean.infrastructure.Repositories;
 using Smartclean.infrastructure.Services;
 using Smartclean.IntegrationTests.Fixtures;
+using System.Net;
 
 namespace Smartclean.IntegrationTests.EmailQueue;
 
@@ -405,9 +401,14 @@ public sealed class EmailJobProcessorTests : PostgreSqlIntegrationTestBase
         {
             var userManager = scope.ServiceProvider
                 .GetRequiredService<UserManager<AppUser>>();
+            var trackedUser = await userManager.FindByIdAsync(user.Id);
+
+            Assert.NotNull(trackedUser);
+
             var roleResult = await userManager.AddToRoleAsync(
-                user,
+                trackedUser,
                 AppRoles.Employee);
+
             Assert.True(roleResult.Succeeded);
         }
 
