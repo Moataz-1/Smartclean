@@ -13,8 +13,7 @@ using System.Data;
 
 namespace Smartclean.infrastructure.Repositories
 {
-    public class UserManagementRepository
-        : IUserManagementRepository
+    public class UserManagementRepository : IUserManagementRepository
     {
         private readonly UserManager<AppUser> _userManager;
 
@@ -45,9 +44,7 @@ namespace Smartclean.infrastructure.Repositories
             var actor = await _userManager
                 .FindByIdAsync(actorId);
 
-            if (actor == null ||
-                !actor.IsApproved ||
-                !actor.EmailConfirmed)
+            if (actor == null || !actor.IsApproved || !actor.EmailConfirmed)
             {
                 return Array.Empty<string>();
             }
@@ -84,10 +81,8 @@ namespace Smartclean.infrastructure.Repositories
                 .ToListAsync();
         }
 
-        public async Task<UserApprovalResult> ApproveUserAsync(
-        string userId,
-        string role,
-        string actorId)
+        public async Task<UserApprovalResult> ApproveUserAsync(string userId, string role,
+            string actorId)
         {
             // 1. Start transaction
             await using var transaction = await _context.Database
@@ -96,11 +91,9 @@ namespace Smartclean.infrastructure.Repositories
             var actorRoles = await GetActorRolesAsync(actorId);
 
 
-            bool isSuperAdmin =
-                actorRoles.Contains(AppRoles.SuperAdmin);
+            bool isSuperAdmin = actorRoles.Contains(AppRoles.SuperAdmin);
 
-            bool isAdmin =
-                actorRoles.Contains(AppRoles.Admin);
+            bool isAdmin = actorRoles.Contains(AppRoles.Admin);
 
             if (!isSuperAdmin && !isAdmin)
             {
@@ -172,9 +165,7 @@ namespace Smartclean.infrastructure.Repositories
             return UserApprovalResult.Success;
         }
 
-        public async Task<CreateUserResult> CreateUserAsync(
-        CreateUserDTO dto,
-        string actorId)
+        public async Task<CreateUserResult> CreateUserAsync(CreateUserDTO dto, string actorId)
         {
             await using var transaction =
                 await _context.Database.BeginTransactionAsync();
@@ -289,9 +280,7 @@ namespace Smartclean.infrastructure.Repositories
             }
         }
 
-        public async Task<InvitationStatus> SendInvitationAsync(
-            string userId,
-            string actorId)
+        public async Task<InvitationStatus> SendInvitationAsync(string userId, string actorId)
         {
             var actorRoles =
                 await GetActorRolesAsync(actorId);
@@ -383,8 +372,7 @@ namespace Smartclean.infrastructure.Repositories
             }
         }
 
-        public async Task<InvitationStatus> AcceptInvitationAsync(
-    AcceptInvitationDTO dto)
+        public async Task<InvitationStatus> AcceptInvitationAsync(AcceptInvitationDTO dto)
         {
             if (string.IsNullOrWhiteSpace(dto.UserId) ||
                 string.IsNullOrWhiteSpace(dto.Token))
@@ -483,9 +471,8 @@ namespace Smartclean.infrastructure.Repositories
 
             return InvitationStatus.Accepted;
         }
-        public async Task<UserDeletionResult> DeleteUserAsync(
-    string userId,
-    string actorId)
+
+        public async Task<UserDeletionResult> DeleteUserAsync(string userId, string actorId)
         {
             // 1. Check administrator permissions
             var actorRoles =
@@ -584,10 +571,8 @@ namespace Smartclean.infrastructure.Repositories
                 return UserDeletionResult.HasRelatedData;
             }
         }
-        public async Task<RoleAssignmentResult> AssignRoleAsync(
-    string userId,
-    string role,
-    string actorId)
+
+        public async Task<RoleAssignmentResult> AssignRoleAsync(string userId, string role, string actorId)
         {
             try
             {
@@ -730,10 +715,7 @@ namespace Smartclean.infrastructure.Repositories
                     "User role changed. Actor: {ActorId}, " +
                     "Target: {UserId}, OldRole: {OldRole}, " +
                     "NewRole: {NewRole}",
-                    actorId,
-                    userId,
-                    oldRole,
-                    role);
+                    actorId, userId, oldRole, role);
 
                 return RoleAssignmentResult.Success;
             }
@@ -759,8 +741,8 @@ namespace Smartclean.infrastructure.Repositories
                 return RoleAssignmentResult.ConcurrencyConflict;
             }
         }
-        private static RoleAssignmentResult GetRoleAssignmentFailure(
-    IdentityResult result)
+
+        private static RoleAssignmentResult GetRoleAssignmentFailure(IdentityResult result)
         {
             if (result.Errors.Any(error =>
                 error.Code == "ConcurrencyFailure"))

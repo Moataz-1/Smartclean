@@ -51,6 +51,15 @@ namespace Smartclean.API.Extensions
                         5,
                         TimeSpan.FromMinutes(10)));
 
+                // Accept Invitation
+
+                options.AddPolicy(
+                    RateLimitPolicies.AcceptInvitation,
+                    context => CreateLimiter(
+                        context,
+                        10,
+                        TimeSpan.FromMinutes(5)));
+
                 // Reset Password
 
                 options.AddPolicy(

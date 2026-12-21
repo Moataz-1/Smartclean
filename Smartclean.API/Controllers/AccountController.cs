@@ -146,6 +146,7 @@ namespace Smartclean.API.Controllers
         [AllowAnonymous]
         [HttpPost("accept-invitation")]
         [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        [EnableRateLimiting(RateLimitPolicies.AcceptInvitation)]
         public async Task<IActionResult> AcceptInvitation(AcceptInvitationDTO dto)
         {
             var result = await _work.UserManagement

@@ -11,5 +11,6 @@
 
         public const string ResetPassword =
             "reset-password";
+        public const string AcceptInvitation = "accept-invitation";
     }
 }
