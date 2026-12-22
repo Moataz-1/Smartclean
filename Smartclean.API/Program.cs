@@ -1,8 +1,11 @@
-﻿using Microsoft.AspNetCore.Identity;
-using Smartclean.API.Extensions;
+﻿using Smartclean.API.Extensions;
 using Smartclean.infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.AddServerHeader = false;
+});
 
 builder.Services.AddApiServices(builder.Environment);
 builder.Services.AddInfrastructure(builder.Configuration);

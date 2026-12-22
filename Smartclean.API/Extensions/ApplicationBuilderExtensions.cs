@@ -8,6 +8,7 @@ public static class ApplicationBuilderExtensions
     public static WebApplication UseApiPipeline(
         this WebApplication app)
     {
+        app.UseMiddleware<SecurityHeadersMiddleware>();
         app.UseMiddleware<ExceptionsMiddleware>();
 
         if (!app.Environment.IsDevelopment())
@@ -64,7 +65,14 @@ public static class ApplicationBuilderExtensions
 
         app.UseAuthorization();
 
-        app.UseStaticFiles();
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            OnPrepareResponse = context =>
+            {
+                context.Context.Response.Headers["Cache-Control"] =
+                    "private, no-store";
+            }
+        });
 
         app.MapControllers();
 

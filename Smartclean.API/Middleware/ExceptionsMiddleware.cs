@@ -17,15 +17,6 @@
         {
             context.Response.OnStarting(() =>
             {
-                context.Response.Headers["X-Content-Type-Options"] =
-                    "nosniff";
-
-                context.Response.Headers["X-Frame-Options"] =
-                    "DENY";
-
-                context.Response.Headers["Referrer-Policy"] =
-                    "no-referrer";
-
                 context.Response.Headers["X-Trace-Id"] =
                     context.TraceIdentifier;
 

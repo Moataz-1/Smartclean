@@ -14,6 +14,13 @@ public static class ServiceCollectionExtensions
         this IServiceCollection services,
         IWebHostEnvironment environment)
     {
+        services.AddHsts(options =>
+        {
+            options.MaxAge = TimeSpan.FromDays(1);
+            options.IncludeSubDomains = false;
+            options.Preload = false;
+        });
+
         services.AddCors(options =>
         {
             options.AddPolicy("CORSPolicy", policy =>
