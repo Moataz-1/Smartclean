@@ -1,7 +1,8 @@
-﻿
+﻿using System.ComponentModel.DataAnnotations;
+
 namespace Smartclean.Contracts.Sharing
 {
-    public class ProductParams
+    public class ProductParams : IValidatableObject
     {
         private const int MaxPageSize = 10;
         private const int MaxPageNumber = 10000;
@@ -9,8 +10,14 @@ namespace Smartclean.Contracts.Sharing
         private int _pageSize = 3;
         private int _pageNumber = 1;
 
+        [RegularExpression(
+            "^(Name|PriceAce|PriceAsc|PriceDes|PriceDesc)$")]
         public string? Sort { get; set; }
+
+        [Range(1, int.MaxValue)]
         public int? CategoryId { get; set; }
+
+        [StringLength(100)]
         public string? Search { get; set; }
 
         public int pageSize
@@ -25,6 +32,19 @@ namespace Smartclean.Contracts.Sharing
             get => _pageNumber;
             set => _pageNumber = Math.Clamp(
                 value, 1, MaxPageNumber);
+        }
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        {
+            if (!string.IsNullOrWhiteSpace(Search) &&
+                Search.Split(
+                    (char[]?)null,
+                    StringSplitOptions.RemoveEmptyEntries).Length > 10)
+            {
+                yield return new ValidationResult(
+                    "Search cannot contain more than 10 words.",
+                    new[] { nameof(Search) });
+            }
         }
     }
 }

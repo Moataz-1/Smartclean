@@ -132,6 +132,9 @@ namespace Smartclean.infrastructure.Migrations
 
                     b.HasIndex("RoleId");
 
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
                     b.ToTable("AspNetUserRoles", (string)null);
                 });
 
@@ -397,9 +400,6 @@ namespace Smartclean.infrastructure.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
-                    b.Property<decimal>("OldPrice")
-                        .HasColumnType("numeric");
-
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId");
@@ -413,8 +413,7 @@ namespace Smartclean.infrastructure.Migrations
                             CategoryId = 1,
                             Description = "test",
                             Name = "test",
-                            NewPrice = 12m,
-                            OldPrice = 0m
+                            NewPrice = 12m
                         });
                 });
 

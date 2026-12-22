@@ -18,6 +18,7 @@ namespace Smartclean.Application.Interfaces
         Task<int?> AddAsync(AddProductDTO productDTO);
         Task<ProductUpdateResult> UpdateAsync(UpdateProductDTO updateProductDTO);
         Task DeleteAsync(Product product);
+        Task<IReadOnlyList<Product>> GetBasketProductsAsync(IReadOnlyCollection<int> productIds);
     }
 }
 

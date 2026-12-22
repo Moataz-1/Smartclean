@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Smartclean.Domain.Entities;
 using Smartclean.Domain.Entities.Product;
@@ -33,6 +34,10 @@ namespace Smartclean.infrastructure.Data
 
             modelBuilder.Entity<AppUser>()
                 .HasIndex(user => user.NormalizedEmail)
+                .IsUnique();
+
+            modelBuilder.Entity<IdentityUserRole<string>>()
+                .HasIndex(userRole => userRole.UserId)
                 .IsUnique();
         }
     }

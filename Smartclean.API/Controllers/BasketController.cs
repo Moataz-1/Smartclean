@@ -7,6 +7,7 @@ using Smartclean.Application.Interfaces;
 using Smartclean.Contracts.DTO;
 using Smartclean.Domain.Constants;
 using Smartclean.Domain.Entities;
+using Smartclean.Domain.Entities.Product;
 
 namespace Smartclean.API.Controllers
 {
@@ -36,13 +37,51 @@ namespace Smartclean.API.Controllers
             var basket = await _work.CustomerBasket
                 .GetBasketAsync(userId);
 
-            return Ok(
-                basket ?? new CustomerBasket(userId));
+            if (basket is null)
+            {
+                return Ok(new CustomerBasket(userId));
+            }
+
+            var validItems = (basket.Items ?? new List<BasketItem>())
+                .Where(item =>
+                    item is not null &&
+                    item.Id > 0 &&
+                    item.Quantity >= 1 &&
+                    item.Quantity <= 100)
+                .GroupBy(item => item.Id)
+                .Select(group => group.First())
+                .Take(50)
+                .ToList();
+
+            var productIds = validItems
+                .Select(item => item.Id)
+                .ToArray();
+
+            var products = await _work.ProductRepository
+                .GetBasketProductsAsync(productIds);
+
+            var productsById = products
+                .ToDictionary(p => p.Id);
+
+            var refreshedItems = new List<BasketItem>();
+
+            foreach (var item in validItems)
+            {
+                if (productsById.TryGetValue(item.Id, out var product))
+                {
+                    refreshedItems.Add(
+                        CreateBasketItem(product, item.Quantity));
+                }
+            }
+
+            return Ok(new CustomerBasket(userId)
+            {
+                Items = refreshedItems
+            });
         }
 
         [HttpPost("update-basket")]
-        public async Task<IActionResult> Update(
-            UpdateBasketDTO dto)
+        public async Task<IActionResult> Update(UpdateBasketDTO dto)
         {
             var userId = CurrentUserId;
 
@@ -51,16 +90,56 @@ namespace Smartclean.API.Controllers
                 return Unauthorized();
             }
 
+            if (dto.Items is null ||
+                dto.Items.Count > 50 ||
+                dto.Items.Any(item =>
+                    item is null ||
+                    item.Id < 1 ||
+                    item.Quantity < 1 ||
+                    item.Quantity > 100))
+            {
+                return BadRequest(new ResponseAPI(
+                    400, "Invalid basket items"));
+            }
+
+            var productIds = dto.Items
+                .Select(item => item.Id)
+                .ToArray();
+
+            if (productIds.Distinct().Count() != productIds.Length)
+            {
+                return BadRequest(new ResponseAPI(
+                    400, "Duplicate products are not allowed"));
+            }
+
+            var products = await _work.ProductRepository
+                .GetBasketProductsAsync(productIds);
+
+            if (products.Count != productIds.Length)
+            {
+                return BadRequest(new ResponseAPI(
+                    400, "One or more products do not exist"));
+            }
+
+            var productsById = products.ToDictionary(p => p.Id);
+
+            var basketItems = new List<BasketItem>();
+
+            foreach (var item in dto.Items)
+            {
+                var product = productsById[item.Id];
+
+                basketItems.Add(
+                    CreateBasketItem(product, item.Quantity));
+            }
+
             var basket = await _work.CustomerBasket
-                .UpdateBasketAsync(userId, dto.Items);
+                .UpdateBasketAsync(userId, basketItems);
 
             if (basket is null)
             {
-                return StatusCode(
-                    503,
-                    new ResponseAPI(
-                        503,
-                        "Basket could not be saved"));
+                return StatusCode(503, new ResponseAPI(
+                    503, "Basket could not be saved"));
             }
 
             return Ok(basket);
@@ -86,6 +165,21 @@ namespace Smartclean.API.Controllers
                 : NotFound(new ResponseAPI(
                     404,
                     "Basket not found"));
+        }
+
+        private static BasketItem CreateBasketItem(Product product, int quantity)
+        {
+            return new BasketItem
+            {
+                Id = product.Id,
+                Name = product.Name,
+                Price = product.NewPrice,
+                Quantity = quantity,
+                Category = product.Category?.Name ?? string.Empty,
+                Image = product.Photos
+                    .OrderBy(p => p.Id)
+                    .FirstOrDefault()?.ImageName ?? string.Empty
+            };
         }
     }
 }

@@ -33,15 +33,20 @@ namespace Smartclean.infrastructure.Repositories
                 .Include(m => m.Category)
                 .Include(m => m.Photos);
 
-            if (!string.IsNullOrEmpty(productParams.Sort))
+            query = productParams.Sort switch
             {
-                query = productParams.Sort switch
-                {
-                    "PriceAce" => query.OrderBy(m => m.NewPrice),
-                    "PriceDes" => query.OrderByDescending(m => m.NewPrice),
-                    _ => query.OrderBy(m => m.Name),
-                };
-            }
+                "PriceAce" or "PriceAsc" =>
+                    query.OrderBy(p => p.NewPrice)
+                        .ThenBy(p => p.Id),
+
+                "PriceDes" or "PriceDesc" =>
+                    query.OrderByDescending(p => p.NewPrice)
+                        .ThenBy(p => p.Id),
+
+                _ =>
+                    query.OrderBy(p => p.Name)
+                        .ThenBy(p => p.Id)
+            };
 
             query = query.Skip(productParams.pageSize * (productParams.PageNumber - 1)).Take(productParams.pageSize);
 
@@ -60,17 +65,24 @@ namespace Smartclean.infrastructure.Repositories
 
             if (!string.IsNullOrWhiteSpace(productParams.Search))
             {
-                var searchWords = productParams.Search
-                    .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                var searchWords = productParams.Search.Split(
+                    (char[]?)null,
+                    StringSplitOptions.RemoveEmptyEntries);
 
-                query = query.Where(m => searchWords.All(word =>
-                    EF.Functions.ILike(m.Name, $"%{word}%") ||
-                    EF.Functions.ILike(m.Description, $"%{word}%")));
+                foreach (var word in searchWords)
+                {
+                    var pattern = $"%{EscapeLikePattern(word)}%";
+
+                    query = query.Where(p =>
+                        EF.Functions.ILike(p.Name, pattern, "\\") ||
+                        EF.Functions.ILike(p.Description, pattern, "\\"));
+                }
             }
 
             if (productParams.CategoryId.HasValue)
             {
-                query = query.Where(m => m.CategoryId == productParams.CategoryId.Value);
+                query = query.Where(p =>
+                    p.CategoryId == productParams.CategoryId.Value);
             }
 
             return query;
@@ -262,6 +274,30 @@ namespace Smartclean.infrastructure.Repositories
 
                 return false;
             }
+        }
+
+        public async Task<IReadOnlyList<Product>> GetBasketProductsAsync
+            (IReadOnlyCollection<int> productIds)
+        {
+            if (productIds.Count == 0)
+            {
+                return Array.Empty<Product>();
+            }
+
+            return await context.Products
+                .AsNoTracking()
+                .Where(p => productIds.Contains(p.Id))
+                .Include(p => p.Category)
+                .Include(p => p.Photos)
+                .ToListAsync();
+        }
+
+        private static string EscapeLikePattern(string value)
+        {
+            return value
+                .Replace("\\", "\\\\")
+                .Replace("%", "\\%")
+                .Replace("_", "\\_");
         }
     }
 }

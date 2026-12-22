@@ -41,15 +41,35 @@ namespace Smartclean.infrastructure.Repositories
 
         private async Task<IList<string>> GetActorRolesAsync(string actorId)
         {
-            var actor = await _userManager
-                .FindByIdAsync(actorId);
-
-            if (actor == null || !actor.IsApproved || !actor.EmailConfirmed)
+            if (string.IsNullOrWhiteSpace(actorId))
             {
                 return Array.Empty<string>();
             }
 
-            return await _userManager.GetRolesAsync(actor);
+            var actor = await _userManager.FindByIdAsync(actorId);
+
+            if (actor == null ||
+                !actor.IsApproved ||
+                !actor.EmailConfirmed ||
+                !await _userManager.HasPasswordAsync(actor))
+            {
+                return Array.Empty<string>();
+            }
+
+            var roles = await _userManager.GetRolesAsync(actor);
+
+            if (roles.Count != 1)
+            {
+                return Array.Empty<string>();
+            }
+
+            if (roles[0] != AppRoles.SuperAdmin &&
+                roles[0] != AppRoles.Admin)
+            {
+                return Array.Empty<string>();
+            }
+
+            return roles;
         }
 
         public async Task<List<UserManagementDTO>?> GetPendingUsersAsync(string actorId)

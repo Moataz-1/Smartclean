@@ -7,7 +7,6 @@ namespace Smartclean.Domain.Entities.Product
         public required string Name { get; set; }
         public required string Description { get; set; }
         public decimal NewPrice { get; set; }
-        public decimal OldPrice { get; set; }
 
         public List<Photo> Photos { get; set; } = new();
         public int CategoryId { get; set; }
