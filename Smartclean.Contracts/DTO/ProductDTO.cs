@@ -29,9 +29,11 @@ namespace Smartclean.Contracts.DTO
         private const decimal MaxPrice = 9999999999999999.99m;
 
         [Required]
+        [StringLength(100)]
         public required string Name { get; set; }
 
         [Required]
+        [StringLength(2000)]
         public required string Description { get; set; }
 
         public decimal NewPrice { get; set; }
