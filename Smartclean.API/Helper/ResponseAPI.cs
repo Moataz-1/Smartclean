@@ -1,26 +1,25 @@
-﻿namespace Smartclean.API.Helper
+﻿using Microsoft.AspNetCore.WebUtilities;
+
+namespace Smartclean.API.Helper
 {
     public class ResponseAPI
     {
         public ResponseAPI(int statusCode, string? message = null)
         {
             StatusCode = statusCode;
-            StatusMessage = message ?? GetMessageFromStatusCode(StatusCode);
+            StatusMessage = message ?? GetMessageFromStatusCode(statusCode);
         }
-        private string GetMessageFromStatusCode(int statusCode)
+
+        private static string GetMessageFromStatusCode(int statusCode)
         {
-            return statusCode switch
-            {
-                200 => "Done",
-                400 => "Bad Request",
-                401 => "un Authorized",
-                404 => "not found resourses",
-                500 => "Server Error",
-                _ => "Null"
-            };
+            var reason = ReasonPhrases.GetReasonPhrase(statusCode);
+
+            return string.IsNullOrWhiteSpace(reason)
+                ? $"HTTP status {statusCode}"
+                : reason;
         }
+
         public int StatusCode { get; set; }
         public string? StatusMessage { get; set; }
     }
 }
-

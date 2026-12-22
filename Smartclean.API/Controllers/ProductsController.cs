@@ -59,45 +59,60 @@ namespace Smartclean.API.Controllers
         [Authorize(Roles = AppRoles.SuperAdmin + "," + AppRoles.Admin)]
         [HttpPost("add-product")]
         [RequestSizeLimit(ImageUploadLimits.MaxRequestBytes)]
-        public async Task<IActionResult> Add([FromForm] AddProductDTO productDTO)
+        public async Task<IActionResult> Add(
+            [FromForm] AddProductDTO productDTO)
         {
-            if (!await _imageManagementService.ValidateImagesAsync(productDTO.Photo))
+            if (!await _imageManagementService
+                .ValidateImagesAsync(productDTO.Photo))
             {
                 return BadRequest(new ResponseAPI(
                     400, "Invalid images or upload limits exceeded"));
             }
 
-            var result = await _work.ProductRepository.AddAsync(productDTO);
+            var productId = await _work.ProductRepository
+                .AddAsync(productDTO);
 
-            if (!result)
+            if (productId is null)
             {
                 return BadRequest(new ResponseAPI(
-                    400, "Product could not be created"));
+                    400, "Invalid product data or category"));
             }
 
-            return Ok(new ResponseAPI(200));
+            return CreatedAtAction(
+                nameof(GetById),
+                new { id = productId.Value },
+                new ResponseAPI(201, "Product created successfully"));
         }
 
         [Authorize(Roles = AppRoles.SuperAdmin + "," + AppRoles.Admin)]
         [HttpPut("update-product")]
         [RequestSizeLimit(ImageUploadLimits.MaxRequestBytes)]
-        public async Task<IActionResult> Update([FromForm] UpdateProductDTO updateProductDTO)
+        public async Task<IActionResult> Update(
+        [FromForm] UpdateProductDTO updateProductDTO)
         {
-            if (!await _imageManagementService.ValidateImagesAsync(updateProductDTO.Photo))
+            if (!await _imageManagementService
+                .ValidateImagesAsync(updateProductDTO.Photo))
             {
                 return BadRequest(new ResponseAPI(
                     400, "Invalid images or upload limits exceeded"));
             }
 
-            var result = await _work.ProductRepository.UpdateAsync(updateProductDTO);
+            var result = await _work.ProductRepository
+                .UpdateAsync(updateProductDTO);
 
-            if (!result)
+            return result switch
             {
-                return BadRequest(new ResponseAPI(
-                    400, "Product could not be updated"));
-            }
+                ProductUpdateResult.Updated =>
+                    Ok(new ResponseAPI(200, "Product updated successfully")),
 
-            return Ok(new ResponseAPI(200));
+                ProductUpdateResult.NotFound =>
+                    NotFound(new ResponseAPI(404, "Product not found")),
+
+                ProductUpdateResult.InvalidInput =>
+                    BadRequest(new ResponseAPI(400, "Invalid product data or category")),
+
+                _ => StatusCode(500, new ResponseAPI(500))
+            };
         }
 
         [Authorize(Roles = AppRoles.SuperAdmin + "," + AppRoles.Admin)]

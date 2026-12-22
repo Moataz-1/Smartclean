@@ -21,10 +21,9 @@ namespace Smartclean.API.Controllers
         [HttpGet("get-all")]
         public async Task<IActionResult> GetAll()
         {
-            var categories = await _work.CategoryRepository.GetAllAsync();
-            if (categories == null)
+            var categories = await _work.CategoryRepository
+                .GetAllAsync();
 
-                return BadRequest(new ResponseAPI(400));
             return Ok(categories);
         }
 
@@ -49,32 +48,50 @@ namespace Smartclean.API.Controllers
         public async Task<IActionResult> Add(CategoryDTO categoryDTO)
         {
             var category = _mapper.Map<Category>(categoryDTO);
+
             await _work.CategoryRepository.AddAsync(category);
-            return Ok(new ResponseAPI(200, "Item has been added"));
+
+            return CreatedAtAction(
+                nameof(GetById),
+                new { id = category.Id },
+                new ResponseAPI(201, "Category created successfully"));
         }
 
         [Authorize(Roles = AppRoles.SuperAdmin + "," + AppRoles.Admin)]
         [HttpPut("update-category")]
         public async Task<IActionResult> Update(UpdateCategoryDTO categoryDTO)
         {
-            var category = _mapper.Map<Category>(categoryDTO);
-            await _work.CategoryRepository.UpdateAsync(category);
-            return Ok(new ResponseAPI(200, "Item has been updated"));
+            var result = await _work.CategoryRepository
+                .UpdateCategoryAsync(categoryDTO);
 
+            if (!result)
+            {
+                return NotFound(new ResponseAPI(404, "Category not found"));
+            }
+
+            return Ok(new ResponseAPI(200, "Category updated successfully"));
         }
 
         [Authorize(Roles = AppRoles.SuperAdmin + "," + AppRoles.Admin)]
         [HttpDelete("delete-category/{id}")]
         public async Task<IActionResult> Delete(int id)
         {
-            var category = await _work.CategoryRepository.GetByIdAsync(id);
-            if (category is null)
-            {
-                return NotFound(new ResponseAPI(404, $"Category not found: {id}"));
-            }
+            var result = await _work.CategoryRepository
+                .DeleteCategoryAsync(id);
 
-            await _work.CategoryRepository.DeleteAsync(id);
-            return Ok(new ResponseAPI(200, "Item has been deleted"));
+            return result switch
+            {
+                CategoryDeletionResult.Deleted =>
+                    Ok(new ResponseAPI(200, "Category deleted successfully")),
+
+                CategoryDeletionResult.NotFound =>
+                    NotFound(new ResponseAPI(404, "Category not found")),
+
+                CategoryDeletionResult.HasProducts =>
+                    Conflict(new ResponseAPI(409, "Category contains products")),
+
+                _ => StatusCode(500, new ResponseAPI(500))
+            };
         }
     }
 }
