@@ -1,4 +1,5 @@
-﻿
+﻿using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.Extensions.FileProviders;
 using Smartclean.API.Middleware;
 
 namespace Smartclean.API.Extensions;
@@ -67,12 +68,25 @@ public static class ApplicationBuilderExtensions
 
         app.UseStaticFiles(new StaticFileOptions
         {
+            FileProvider = app.Services
+        .GetRequiredService<PhysicalFileProvider>(),
+
             OnPrepareResponse = context =>
             {
                 context.Context.Response.Headers["Cache-Control"] =
                     "private, no-store";
             }
         });
+        app.MapHealthChecks("/health/live", new HealthCheckOptions
+        {
+            Predicate = _ => false
+        }).AllowAnonymous();
+
+        app.MapHealthChecks("/health/ready", new HealthCheckOptions
+        {
+            Predicate = registration =>
+                registration.Tags.Contains("ready")
+        }).AllowAnonymous();
 
         app.MapControllers();
 

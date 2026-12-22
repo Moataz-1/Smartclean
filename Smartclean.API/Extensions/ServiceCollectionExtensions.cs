@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.FileProviders;
 using Smartclean.API.BackgroundServices;
 using Smartclean.API.Filters;
+using Smartclean.API.HealthChecks;
 
 
 namespace Smartclean.API.Extensions;
@@ -11,8 +12,9 @@ namespace Smartclean.API.Extensions;
 public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddApiServices(
-        this IServiceCollection services,
-        IWebHostEnvironment environment)
+    this IServiceCollection services,
+    IWebHostEnvironment environment,
+    IConfiguration configuration)
     {
         services.AddHsts(options =>
         {
@@ -20,6 +22,20 @@ public static class ServiceCollectionExtensions
             options.IncludeSubDomains = false;
             options.Preload = false;
         });
+
+        var frontendBaseUrl = configuration["AppSettings:FrontendBaseUrl"];
+
+        if (!Uri.TryCreate(
+                frontendBaseUrl, UriKind.Absolute, out var frontendUri)
+            || frontendUri.Scheme != Uri.UriSchemeHttps
+            || string.IsNullOrWhiteSpace(frontendUri.Host)
+            || !string.IsNullOrEmpty(frontendUri.UserInfo))
+        {
+            throw new InvalidOperationException(
+                "A valid HTTPS frontend URL is required.");
+        }
+
+        var frontendOrigin = frontendUri.GetLeftPart(UriPartial.Authority);
 
         services.AddCors(options =>
         {
@@ -29,7 +45,7 @@ public static class ServiceCollectionExtensions
                     .AllowAnyHeader()
                     .AllowAnyMethod()
                     .AllowCredentials()
-                    .WithOrigins("https://localhost:4200");
+                    .WithOrigins(frontendOrigin);
             });
         });
 
@@ -62,7 +78,16 @@ public static class ServiceCollectionExtensions
             JwtBearerDefaults.AuthenticationScheme)
                 .RequireAuthenticatedUser()
                 .Build());
-        services.AddSingleton<IFileProvider>(environment.WebRootFileProvider);
+        services.AddSingleton<PhysicalFileProvider>(_ =>
+        {
+            var webRootPath = environment.WebRootPath
+                ?? Path.Combine(environment.ContentRootPath, "wwwroot");
+
+            Directory.CreateDirectory(webRootPath);
+
+            return new PhysicalFileProvider(
+                Path.GetFullPath(webRootPath));
+        });
         services.AddEndpointsApiExplorer();
         services.AddSwaggerGen(options =>
         {
@@ -72,6 +97,16 @@ public static class ServiceCollectionExtensions
         services.AddSmartcleanRateLimiting();
         services.AddHostedService<EmailBackgroundService>();
         services.AddHostedService<ImageCleanupBackgroundService>();
+        services.AddHealthChecks()
+        .AddCheck<PostgreSqlHealthCheck>(
+        "postgresql",
+        tags: new[] { "ready" },
+        timeout: TimeSpan.FromSeconds(5))
+
+        .AddCheck<RedisHealthCheck>(
+        "redis",
+        tags: new[] { "ready" },
+        timeout: TimeSpan.FromSeconds(5));
         return services;
     }
 }

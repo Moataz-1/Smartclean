@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 using Smartclean.Application.Services;
 using Smartclean.infrastructure.Data;
 
@@ -9,15 +10,18 @@ namespace Smartclean.API.BackgroundServices
         private readonly IServiceScopeFactory scopeFactory;
         private readonly ILogger<ImageCleanupBackgroundService> logger;
         private readonly IConfiguration configuration;
+        private readonly PhysicalFileProvider fileProvider;
 
         public ImageCleanupBackgroundService(
             IServiceScopeFactory scopeFactory,
             ILogger<ImageCleanupBackgroundService> logger,
-            IConfiguration configuration)
+            IConfiguration configuration,
+            PhysicalFileProvider fileProvider)
         {
             this.scopeFactory = scopeFactory;
             this.logger = logger;
             this.configuration = configuration;
+            this.fileProvider = fileProvider;
         }
 
         protected override async Task ExecuteAsync(
@@ -55,7 +59,7 @@ namespace Smartclean.API.BackgroundServices
             CancellationToken stoppingToken)
         {
             var directory = Path.Combine(
-                "wwwroot", "Image", "Products");
+                fileProvider.Root, "Image", "Products");
 
             if (!Directory.Exists(directory))
             {

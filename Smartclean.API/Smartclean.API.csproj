@@ -26,4 +26,15 @@
     <ProjectReference Include="..\Smartclean.Domain\Smartclean.Domain.csproj" />
   </ItemGroup>
 
+	<ItemGroup>
+		<Content Update="appsettings.Development.json"
+				 CopyToPublishDirectory="Never" />
+
+		<Content Update="appsettings.Local.json"
+				 CopyToPublishDirectory="Never" />
+
+		<Content Update="wwwroot/Image/Products/**/*"
+				 CopyToPublishDirectory="Never" />
+	</ItemGroup>
+
 </Project>

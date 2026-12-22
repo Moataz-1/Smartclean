@@ -1,6 +1,6 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Smartclean.API.Helper;
-using Microsoft.AspNetCore.Authorization;
 
 namespace Smartclean.API.Controllers
 {

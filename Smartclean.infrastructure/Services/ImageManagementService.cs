@@ -8,10 +8,10 @@ namespace Smartclean.infrastructure.Services
 {
     public class ImageManagementService : IImageManagementService
     {
-        private readonly IFileProvider fileProvider;
+        private readonly PhysicalFileProvider fileProvider;
         private readonly ILogger<ImageManagementService> logger;
 
-        public ImageManagementService(IFileProvider fileProvider,
+        public ImageManagementService(PhysicalFileProvider fileProvider,
             ILogger<ImageManagementService> logger)
         {
             this.fileProvider = fileProvider;
@@ -35,7 +35,7 @@ namespace Smartclean.infrastructure.Services
             const string imageFolder = "Products";
 
             var imageDirectory = Path.Combine(
-                "wwwroot",
+                fileProvider.Root,
                 "Image",
                 imageFolder);
 
@@ -131,8 +131,8 @@ namespace Smartclean.infrastructure.Services
         }
 
         private static async Task<bool> HasValidImageSignatureAsync(
-    IFormFile file,
-    string extension)
+                IFormFile file,
+                string extension)
         {
             using var stream = file.OpenReadStream();
 
@@ -202,7 +202,7 @@ namespace Smartclean.infrastructure.Services
             }
 
             var imageRoot = Path.GetFullPath(
-                Path.Combine("wwwroot", "Image"));
+                Path.Combine(fileProvider.Root, "Image"));
 
             var filePath = Path.GetFullPath(info.PhysicalPath);
 
