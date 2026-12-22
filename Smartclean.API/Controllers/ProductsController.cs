@@ -19,6 +19,15 @@ namespace Smartclean.API.Controllers
         {
         }
 
+        private static bool IsUploadWithinLimits(IFormFileCollection? files)
+        {
+            return files is null ||
+                (files.Count <= ImageUploadLimits.MaxFiles &&
+                 files.All(file =>
+                     file.Length > 0 &&
+                     file.Length <= ImageUploadLimits.MaxFileBytes));
+        }
+
         [HttpGet("get-all")]
         public async Task<IActionResult> GetAll(
     [FromQuery] ProductParams productParams)
@@ -53,21 +62,34 @@ namespace Smartclean.API.Controllers
 
         [Authorize(Roles = AppRoles.SuperAdmin + "," + AppRoles.Admin)]
         [HttpPost("add-product")]
+        [RequestSizeLimit(ImageUploadLimits.MaxRequestBytes)]
         public async Task<IActionResult> Add([FromForm] AddProductDTO productDTO)
         {
+            if (!IsUploadWithinLimits(productDTO.Photo))
+            {
+                return BadRequest(new ResponseAPI(
+                    400, "Image upload limits exceeded"));
+            }
+
             await _work.ProductRepository.AddAsync(productDTO);
+
             return Ok(new ResponseAPI(200));
         }
 
         [Authorize(Roles = AppRoles.SuperAdmin + "," + AppRoles.Admin)]
         [HttpPut("update-product")]
+        [RequestSizeLimit(ImageUploadLimits.MaxRequestBytes)]
         public async Task<IActionResult> Update([FromForm] UpdateProductDTO updateProductDTO)
         {
+            if (!IsUploadWithinLimits(updateProductDTO.Photo))
+            {
+                return BadRequest(new ResponseAPI(
+                    400, "Image upload limits exceeded"));
+            }
 
             await _work.ProductRepository.UpdateAsync(updateProductDTO);
+
             return Ok(new ResponseAPI(200));
-
-
         }
 
         [Authorize(Roles = AppRoles.SuperAdmin + "," + AppRoles.Admin)]
