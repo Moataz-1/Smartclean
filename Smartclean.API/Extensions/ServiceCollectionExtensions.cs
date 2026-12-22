@@ -64,6 +64,7 @@ public static class ServiceCollectionExtensions
         services.AddAutoMapper(_ => { }, AppDomain.CurrentDomain.GetAssemblies());
         services.AddSmartcleanRateLimiting();
         services.AddHostedService<EmailBackgroundService>();
+        services.AddHostedService<ImageCleanupBackgroundService>();
         return services;
     }
 }

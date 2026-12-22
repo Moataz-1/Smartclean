@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Smartclean.API.Helper;
 using Smartclean.Application.Interfaces;
+using Smartclean.Application.Services;
 using Smartclean.Contracts.DTO;
 using Smartclean.Contracts.Sharing;
 using Smartclean.Domain.Constants;
@@ -12,20 +13,15 @@ namespace Smartclean.API.Controllers
     [Authorize]
     public class ProductsController : BaseController
     {
+        private readonly IImageManagementService _imageManagementService;
+
         public ProductsController(
             IUnitOfWork work,
-            IMapper mapper)
+            IMapper mapper,
+            IImageManagementService imageManagementService)
             : base(work, mapper)
         {
-        }
-
-        private static bool IsUploadWithinLimits(IFormFileCollection? files)
-        {
-            return files is null ||
-                (files.Count <= ImageUploadLimits.MaxFiles &&
-                 files.All(file =>
-                     file.Length > 0 &&
-                     file.Length <= ImageUploadLimits.MaxFileBytes));
+            _imageManagementService = imageManagementService;
         }
 
         [HttpGet("get-all")]
@@ -65,13 +61,19 @@ namespace Smartclean.API.Controllers
         [RequestSizeLimit(ImageUploadLimits.MaxRequestBytes)]
         public async Task<IActionResult> Add([FromForm] AddProductDTO productDTO)
         {
-            if (!IsUploadWithinLimits(productDTO.Photo))
+            if (!await _imageManagementService.ValidateImagesAsync(productDTO.Photo))
             {
                 return BadRequest(new ResponseAPI(
-                    400, "Image upload limits exceeded"));
+                    400, "Invalid images or upload limits exceeded"));
             }
 
-            await _work.ProductRepository.AddAsync(productDTO);
+            var result = await _work.ProductRepository.AddAsync(productDTO);
+
+            if (!result)
+            {
+                return BadRequest(new ResponseAPI(
+                    400, "Product could not be created"));
+            }
 
             return Ok(new ResponseAPI(200));
         }
@@ -81,13 +83,19 @@ namespace Smartclean.API.Controllers
         [RequestSizeLimit(ImageUploadLimits.MaxRequestBytes)]
         public async Task<IActionResult> Update([FromForm] UpdateProductDTO updateProductDTO)
         {
-            if (!IsUploadWithinLimits(updateProductDTO.Photo))
+            if (!await _imageManagementService.ValidateImagesAsync(updateProductDTO.Photo))
             {
                 return BadRequest(new ResponseAPI(
-                    400, "Image upload limits exceeded"));
+                    400, "Invalid images or upload limits exceeded"));
             }
 
-            await _work.ProductRepository.UpdateAsync(updateProductDTO);
+            var result = await _work.ProductRepository.UpdateAsync(updateProductDTO);
+
+            if (!result)
+            {
+                return BadRequest(new ResponseAPI(
+                    400, "Product could not be updated"));
+            }
 
             return Ok(new ResponseAPI(200));
         }

@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging;
 using Smartclean.Application.Services;
 using Smartclean.Contracts.Sharing;
 
@@ -8,58 +9,125 @@ namespace Smartclean.infrastructure.Services
     public class ImageManagementService : IImageManagementService
     {
         private readonly IFileProvider fileProvider;
+        private readonly ILogger<ImageManagementService> logger;
 
-        public ImageManagementService(IFileProvider fileProvider)
+        public ImageManagementService(IFileProvider fileProvider,
+            ILogger<ImageManagementService> logger)
         {
             this.fileProvider = fileProvider;
+            this.logger = logger;
         }
         public async Task<List<string>> AddImageAsync(IFormFileCollection? files, string src)
         {
-            var SaveImageSrc = new List<string>();
-            if (files is null || string.IsNullOrWhiteSpace(src))
+            var savedPaths = new List<string>();
+
+            if (files is null || files.Count == 0)
             {
-                return SaveImageSrc;
+                return savedPaths;
+            }
+
+            if (!await ValidateImagesAsync(files))
+            {
+                throw new InvalidDataException(
+                    "Invalid image upload.");
             }
 
             const string imageFolder = "Products";
 
-            var ImageDirctory = Path.Combine(
+            var imageDirectory = Path.Combine(
                 "wwwroot",
                 "Image",
                 imageFolder);
 
-            if (Directory.Exists(ImageDirctory) is not true)
+            Directory.CreateDirectory(imageDirectory);
+
+            try
             {
-                Directory.CreateDirectory(ImageDirctory);
+                foreach (var file in files)
+                {
+                    var extension = Path.GetExtension(file.FileName)
+                        .ToLowerInvariant();
+
+                    var imageName = $"{Guid.NewGuid():N}{extension}";
+
+                    var imagePath = $"Image/{imageFolder}/{imageName}";
+
+                    var physicalPath = Path.Combine(
+                        imageDirectory,
+                        imageName);
+
+                    await using var stream = new FileStream(
+                        physicalPath,
+                        FileMode.CreateNew);
+
+                    savedPaths.Add(imagePath);
+
+                    await file.CopyToAsync(stream);
+                }
+
+                return savedPaths;
             }
+            catch
+            {
+                foreach (var path in savedPaths)
+                {
+                    try
+                    {
+                        await DeleteImageAsync(path);
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.LogWarning(
+                            "Upload rollback failed. ImagePath: {ImagePath}, ErrorType: {ErrorType}",
+                            path,
+                            ex.GetType().Name);
+                    }
+                }
+
+                throw;
+            }
+        }
+
+        public async Task<bool> ValidateImagesAsync(IFormFileCollection? files)
+        {
+            if (files is null || files.Count == 0)
+            {
+                return true;
+            }
+
+            if (files.Count > ImageUploadLimits.MaxFiles)
+            {
+                return false;
+            }
+
+            var allowedExtensions = new[]
+            {
+                ".jpg", ".jpeg", ".png", ".webp"
+            };
+
             foreach (var file in files)
             {
-                if (file.Length > 0)
+                if (file.Length <= 0 ||
+                    file.Length > ImageUploadLimits.MaxFileBytes)
                 {
-                    var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
-                    var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".webp" };
-                    if (!allowedExtensions.Contains(extension) ||
-                        file.Length > ImageUploadLimits.MaxFileBytes)
-                    {
-                        continue;
-                    }
+                    return false;
+                }
 
-                    if (!await HasValidImageSignatureAsync(file, extension))
-                    {
-                        continue;
-                    }
+                var extension = Path.GetExtension(file.FileName)
+                    .ToLowerInvariant();
 
-                    var ImageName = $"{Guid.NewGuid():N}{extension}";
-                    var ImageSrc = $"Image/{imageFolder}/{ImageName}";
-                    var root = Path.Combine(ImageDirctory, ImageName);
-                    using (FileStream stream = new FileStream(root, FileMode.CreateNew))
-                    {
-                        await file.CopyToAsync(stream);
-                    }
-                    SaveImageSrc.Add(ImageSrc);
+                if (!allowedExtensions.Contains(extension))
+                {
+                    return false;
+                }
+
+                if (!await HasValidImageSignatureAsync(file, extension))
+                {
+                    return false;
                 }
             }
-            return SaveImageSrc;
+
+            return true;
         }
 
         private static async Task<bool> HasValidImageSignatureAsync(
@@ -169,4 +237,3 @@ namespace Smartclean.infrastructure.Services
         }
     }
 }
-

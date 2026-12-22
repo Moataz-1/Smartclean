@@ -1,10 +1,11 @@
 ﻿using AutoMapper;
 using Microsoft.EntityFrameworkCore;
-using Smartclean.Contracts.DTO;
-using Smartclean.Domain.Entities.Product;
+using Microsoft.Extensions.Logging;
 using Smartclean.Application.Interfaces;
 using Smartclean.Application.Services;
+using Smartclean.Contracts.DTO;
 using Smartclean.Contracts.Sharing;
+using Smartclean.Domain.Entities.Product;
 using Smartclean.infrastructure.Data;
 
 namespace Smartclean.infrastructure.Repositories
@@ -14,12 +15,15 @@ namespace Smartclean.infrastructure.Repositories
         private readonly AppDbContext context;
         private readonly IMapper mapper;
         private readonly IImageManagementService imageManagementService;
+        private readonly ILogger<ProductRepository> logger;
 
-        public ProductRepository(AppDbContext context, IMapper mapper, IImageManagementService imageManagementService) : base(context)
+        public ProductRepository(AppDbContext context, IMapper mapper, IImageManagementService imageManagementService,
+            ILogger<ProductRepository> logger) : base(context)
         {
             this.context = context;
             this.mapper = mapper;
             this.imageManagementService = imageManagementService;
+            this.logger = logger;
         }
 
         public async Task<IEnumerable<ProductDTO>> GetAllAsync(ProductParams productParams)
@@ -73,23 +77,37 @@ namespace Smartclean.infrastructure.Repositories
 
         public async Task<bool> AddAsync(AddProductDTO productDTO)
         {
-            if (productDTO == null)
+            if (productDTO is null)
             {
                 return false;
             }
-            var product = mapper.Map<Product>(productDTO);
-            await context.Products.AddAsync(product);
-            await context.SaveChangesAsync();
-            var ImagePath = await imageManagementService.AddImageAsync(productDTO.Photo, productDTO.Name);
 
-            var Photo = ImagePath.Select(path => new Photo
+            if (!await imageManagementService
+                .ValidateImagesAsync(productDTO.Photo))
             {
-                ImageName = path,
-                ProductId = product.Id,
+                return false;
+            }
 
+            var product = mapper.Map<Product>(productDTO);
+
+            var imagePaths = await imageManagementService
+                .AddImageAsync(productDTO.Photo, productDTO.Name);
+
+            if (imagePaths.Count != (productDTO.Photo?.Count ?? 0))
+            {
+                throw new InvalidOperationException(
+                    "Not all product images could be saved.");
+            }
+
+            product.Photos = imagePaths.Select(path => new Photo
+            {
+                ImageName = path
             }).ToList();
-            await context.Photos.AddRangeAsync(Photo);
+
+            await context.Products.AddAsync(product);
+
             await context.SaveChangesAsync();
+
             return true;
         }
 
@@ -99,45 +117,94 @@ namespace Smartclean.infrastructure.Repositories
             {
                 return false;
             }
-            var FindProduct = await context.Products.Include(m => m.Category)
-                .Include(m => m.Photos)
-                .FirstOrDefaultAsync(m => m.Id == updateProductDTO.id);
-            if (FindProduct is null)
+
+            if (!await imageManagementService
+                .ValidateImagesAsync(updateProductDTO.Photo))
             {
                 return false;
             }
 
-            mapper.Map(updateProductDTO, FindProduct);
-            var FindPhoto = await context.Photos.Where(m => m.ProductId == updateProductDTO.id)
-                .ToListAsync();
+            var product = await context.Products
+                .Include(p => p.Photos)
+                .FirstOrDefaultAsync(p => p.Id == updateProductDTO.id);
 
-            foreach (var item in FindPhoto)
+            if (product is null)
             {
-                await imageManagementService.DeleteImageAsync(item.ImageName);
+                return false;
             }
-            context.Photos.RemoveRange(FindPhoto);
 
-            var ImagePath = await imageManagementService.AddImageAsync(updateProductDTO.Photo, updateProductDTO.Name);
-            var photo = ImagePath.Select(path => new Photo
+            mapper.Map(updateProductDTO, product);
+
+            // Keep existing images when no new images are uploaded
+            if (updateProductDTO.Photo is null ||
+                updateProductDTO.Photo.Count == 0)
+            {
+                await context.SaveChangesAsync();
+                return true;
+            }
+
+            var oldPhotos = product.Photos.ToList();
+
+            // Save new images first
+            var newImagePaths = await imageManagementService
+                .AddImageAsync(
+                    updateProductDTO.Photo,
+                    updateProductDTO.Name);
+
+            if (newImagePaths.Count != updateProductDTO.Photo.Count)
+            {
+                throw new InvalidOperationException(
+                    "Not all product images could be saved.");
+            }
+
+            var newPhotos = newImagePaths.Select(path => new Photo
             {
                 ImageName = path,
-                ProductId = updateProductDTO.id
+                ProductId = product.Id
             }).ToList();
-            await context.Photos.AddRangeAsync(photo);
+
+            context.Photos.RemoveRange(oldPhotos);
+            context.Photos.AddRange(newPhotos);
+
             await context.SaveChangesAsync();
+
+            await CleanupImageFilesAsync(oldPhotos, product.Id);
+
             return true;
         }
 
         public async Task DeleteAsync(Product product)
         {
-            var photo = await context.Photos.Where(m => m.ProductId == product.Id)
+            var photos = await context.Photos
+                .Where(p => p.ProductId == product.Id)
                 .ToListAsync();
-            foreach (var item in photo)
-            {
-                await imageManagementService.DeleteImageAsync(item.ImageName);
-            }
+
+            context.Photos.RemoveRange(photos);
             context.Products.Remove(product);
+
             await context.SaveChangesAsync();
+
+            await CleanupImageFilesAsync(photos, product.Id);
+        }
+
+        private async Task CleanupImageFilesAsync(IEnumerable<Photo> photos, int productId)
+        {
+            foreach (var photo in photos)
+            {
+                try
+                {
+                    await imageManagementService
+                        .DeleteImageAsync(photo.ImageName);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(
+                        "Image cleanup failed. ProductId: {ProductId}, PhotoId: {PhotoId}, ErrorType: {ErrorType}",
+                        productId,
+                        photo.Id,
+                        ex.GetType().Name);
+                }
+            }
         }
     }
 }
