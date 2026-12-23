@@ -91,6 +91,11 @@ namespace Smartclean.API.Controllers
                         409,
                         "User already has a role")),
 
+                UserApprovalResult.ConcurrencyConflict =>
+                    Conflict(new ResponseAPI(
+                        409,
+                        "User was modified. Please try again")),
+
                 UserApprovalResult.InvalidRole =>
                     BadRequest(new ResponseAPI(
                         400,

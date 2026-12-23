@@ -9,6 +9,7 @@
         RoleAlreadyAssigned,
         InvalidRole,
         Forbidden,
-        Failed
+        Failed,
+        ConcurrencyConflict
     }
 }

@@ -1,4 +1,3 @@
-using AutoMapper;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -13,9 +12,9 @@ using Smartclean.Domain.Entities;
 using Smartclean.Domain.Enums;
 using Smartclean.infrastructure.Repositories;
 using Smartclean.IntegrationTests.Fixtures;
+using StackExchange.Redis;
 using System.Security.Claims;
 using System.Text.Json;
-using StackExchange.Redis;
 
 namespace Smartclean.IntegrationTests.UserManagement;
 
@@ -415,6 +414,127 @@ public sealed class UserManagementIntegrationTests
         Assert.Equal(
             InvitationStatus.Queued,
             await repository.SendInvitationAsync(target.Id, superAdmin.Id));
+    }
+
+    [Theory]
+    [InlineData(AppRoles.Customer, AppRoles.Customer)]
+    [InlineData(AppRoles.Customer, AppRoles.Employee)]
+    public async Task ApproveUser_ConcurrentRequests_AllowOnlyOneApproval(
+    string firstRole,
+    string secondRole)
+    {
+        var firstAdmin = await CreateUserAsync(
+            role: AppRoles.Admin);
+
+        var secondAdmin = await CreateUserAsync(
+            role: AppRoles.Admin);
+
+        var target = await CreateUserAsync(
+            role: null,
+            emailConfirmed: true,
+            isApproved: false);
+
+        var start = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        async Task<ObjectResult> ApproveAsync(
+            string actorId,
+            string role)
+        {
+            using var scope = CreateScope();
+
+            var repository = scope.ServiceProvider
+                .GetRequiredService<UserManagementRepository>();
+
+            var controller = new UserManagementController(
+                new TestUnitOfWork(
+                    new EmptyAuthRepository(),
+                    repository),
+                null!)
+            {
+                ControllerContext = new ControllerContext
+                {
+                    HttpContext = new DefaultHttpContext
+                    {
+                        User = new ClaimsPrincipal(
+                            new ClaimsIdentity(
+                                new[]
+                                {
+                                new Claim(
+                                    ClaimTypes.NameIdentifier,
+                                    actorId),
+
+                                new Claim(
+                                    ClaimTypes.Role,
+                                    AppRoles.Admin)
+                                },
+                                "TestAuthentication"))
+                    }
+                }
+            };
+
+            await start.Task;
+
+            var response = await controller.ApproveUser(
+                target.Id,
+                new ApproveUserDTO
+                {
+                    Role = role
+                });
+
+            return Assert.IsAssignableFrom<ObjectResult>(
+                response);
+        }
+
+        var firstRequest = ApproveAsync(
+            firstAdmin.Id,
+            firstRole);
+
+        var secondRequest = ApproveAsync(
+            secondAdmin.Id,
+            secondRole);
+
+        start.SetResult(true);
+
+        var responses = await Task.WhenAll(
+            firstRequest,
+            secondRequest);
+
+        var statusCodes = responses
+            .Select(response => response.StatusCode ?? 0)
+            .OrderBy(code => code)
+            .ToArray();
+
+        Assert.Equal(
+            new[] { 200, 409 },
+            statusCodes);
+
+        var expectedRole = responses[0].StatusCode == 200
+            ? firstRole
+            : secondRole;
+
+        using var verificationScope = CreateScope();
+
+        var userManager = verificationScope.ServiceProvider
+            .GetRequiredService<UserManager<AppUser>>();
+
+        var storedUser = await userManager.FindByIdAsync(
+            target.Id);
+
+        Assert.NotNull(storedUser);
+
+        Assert.True(storedUser!.IsApproved);
+
+        var roles = await userManager.GetRolesAsync(storedUser);
+
+        Assert.Equal(expectedRole, Assert.Single(roles));
+
+        await using var context = Database.CreateDbContext();
+
+        Assert.Equal(
+            1,
+            await context.UserRoles.CountAsync(
+                role => role.UserId == target.Id));
     }
 
     private UserManagementRepository CreateRepository(

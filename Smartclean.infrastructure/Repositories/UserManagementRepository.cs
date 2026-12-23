@@ -101,88 +101,98 @@ namespace Smartclean.infrastructure.Repositories
                 .ToListAsync();
         }
 
-        public async Task<UserApprovalResult> ApproveUserAsync(string userId, string role,
+        public async Task<UserApprovalResult> ApproveUserAsync(
+            string userId,
+            string role,
             string actorId)
         {
-            // 1. Start transaction
-            await using var transaction = await _context.Database
-                .BeginTransactionAsync();
-
-            var actorRoles = await GetActorRolesAsync(actorId);
-
-
-            bool isSuperAdmin = actorRoles.Contains(AppRoles.SuperAdmin);
-
-            bool isAdmin = actorRoles.Contains(AppRoles.Admin);
-
-            if (!isSuperAdmin && !isAdmin)
+            try
             {
-                return UserApprovalResult.Forbidden;
-            }
+                await using var transaction =
+                    await _context.Database.BeginTransactionAsync(
+                        IsolationLevel.Serializable);
 
-            if (role != AppRoles.Admin &&
-                role != AppRoles.Employee &&
-                role != AppRoles.Customer)
+                var actorRoles = await GetActorRolesAsync(actorId);
+
+                bool isSuperAdmin =
+                    actorRoles.Contains(AppRoles.SuperAdmin);
+
+                bool isAdmin =
+                    actorRoles.Contains(AppRoles.Admin);
+
+                if (!isSuperAdmin && !isAdmin)
+                {
+                    return UserApprovalResult.Forbidden;
+                }
+
+                if (role != AppRoles.Admin &&
+                    role != AppRoles.Employee &&
+                    role != AppRoles.Customer)
+                {
+                    return UserApprovalResult.InvalidRole;
+                }
+
+                if (role == AppRoles.Admin && !isSuperAdmin)
+                {
+                    return UserApprovalResult.Forbidden;
+                }
+
+                if (actorId == userId)
+                {
+                    return UserApprovalResult.Forbidden;
+                }
+
+                var user = await _userManager.FindByIdAsync(userId);
+
+                if (user == null)
+                {
+                    return UserApprovalResult.UserNotFound;
+                }
+
+                if (!user.EmailConfirmed)
+                {
+                    return UserApprovalResult.EmailNotConfirmed;
+                }
+
+                if (user.IsApproved)
+                {
+                    return UserApprovalResult.AlreadyApproved;
+                }
+
+                var existingRoles =
+                    await _userManager.GetRolesAsync(user);
+
+                if (existingRoles.Count > 0)
+                {
+                    return UserApprovalResult.RoleAlreadyAssigned;
+                }
+
+                var roleResult =
+                    await _userManager.AddToRoleAsync(user, role);
+
+                if (!roleResult.Succeeded)
+                {
+                    return GetUserApprovalFailure(roleResult);
+                }
+
+                user.IsApproved = true;
+
+                var updateResult =
+                    await _userManager.UpdateAsync(user);
+
+                if (!updateResult.Succeeded)
+                {
+                    return GetUserApprovalFailure(updateResult);
+                }
+
+                await transaction.CommitAsync();
+
+                return UserApprovalResult.Success;
+            }
+            catch (Exception ex) when (IsUserRoleConflict(ex))
             {
-                return UserApprovalResult.InvalidRole;
+                return UserApprovalResult.ConcurrencyConflict;
             }
-
-            if (role == AppRoles.Admin && !isSuperAdmin)
-            {
-                return UserApprovalResult.Forbidden;
-            }
-
-            if (actorId == userId)
-            {
-                return UserApprovalResult.Forbidden;
-            }
-
-            var user = await _userManager.FindByIdAsync(userId);
-
-            if (user == null)
-            {
-                return UserApprovalResult.UserNotFound;
-            }
-
-            if (!user.EmailConfirmed)
-            {
-                return UserApprovalResult.EmailNotConfirmed;
-            }
-
-            if (user.IsApproved)
-            {
-                return UserApprovalResult.AlreadyApproved;
-            }
-
-            var existingRoles =
-                await _userManager.GetRolesAsync(user);
-
-            if (existingRoles.Count > 0)
-            {
-                return UserApprovalResult.RoleAlreadyAssigned;
-            }
-
-            var roleResult = await _userManager
-                .AddToRoleAsync(user, role);
-
-            if (!roleResult.Succeeded)
-            {
-                return UserApprovalResult.Failed;
-            }
-
-            user.IsApproved = true;
-
-            var updateResult = await _userManager
-                .UpdateAsync(user);
-
-            if (!updateResult.Succeeded)
-            {
-                return UserApprovalResult.Failed;
-            }
-
-            await transaction.CommitAsync();
-
-            return UserApprovalResult.Success;
         }
 
         public async Task<CreateUserResult> CreateUserAsync(CreateUserDTO dto, string actorId)
@@ -739,24 +749,7 @@ namespace Smartclean.infrastructure.Repositories
 
                 return RoleAssignmentResult.Success;
             }
-            catch (DbUpdateConcurrencyException)
-            {
-                return RoleAssignmentResult.ConcurrencyConflict;
-            }
-            catch (PostgresException ex)
-                when (ex.SqlState ==
-                          PostgresErrorCodes.SerializationFailure ||
-                      ex.SqlState ==
-                          PostgresErrorCodes.DeadlockDetected)
-            {
-                return RoleAssignmentResult.ConcurrencyConflict;
-            }
-            catch (DbUpdateException ex)
-                when (ex.InnerException is PostgresException pg &&
-                      (pg.SqlState ==
-                           PostgresErrorCodes.SerializationFailure ||
-                       pg.SqlState ==
-                           PostgresErrorCodes.DeadlockDetected))
+            catch (Exception ex) when (IsUserRoleConflict(ex))
             {
                 return RoleAssignmentResult.ConcurrencyConflict;
             }
@@ -771,6 +764,52 @@ namespace Smartclean.infrastructure.Repositories
             }
 
             return RoleAssignmentResult.Failed;
+        }
+        private static UserApprovalResult GetUserApprovalFailure(IdentityResult result)
+        {
+            if (result.Errors.Any(error =>
+                error.Code == "ConcurrencyFailure" ||
+                error.Code == "UserAlreadyInRole"))
+            {
+                return UserApprovalResult.ConcurrencyConflict;
+            }
+
+            return UserApprovalResult.Failed;
+        }
+
+        private static bool IsUserRoleConflict(Exception exception)
+        {
+            for (Exception? current = exception;
+                 current != null;
+                 current = current.InnerException)
+            {
+                if (current is DbUpdateConcurrencyException)
+                {
+                    return true;
+                }
+
+                if (current is PostgresException pg)
+                {
+                    if (pg.SqlState ==
+                            PostgresErrorCodes.SerializationFailure ||
+                        pg.SqlState ==
+                            PostgresErrorCodes.DeadlockDetected)
+                    {
+                        return true;
+                    }
+
+                    if (pg.SqlState ==
+                            PostgresErrorCodes.UniqueViolation &&
+                        (pg.ConstraintName is
+                            "IX_AspNetUserRoles_UserId" or
+                            "PK_AspNetUserRoles"))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
     }
 }

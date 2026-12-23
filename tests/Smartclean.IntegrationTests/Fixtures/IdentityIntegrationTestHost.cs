@@ -1,8 +1,7 @@
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Smartclean.Application.Interfaces;
 using Smartclean.Application.Services;
 using Smartclean.Domain.Constants;
@@ -12,7 +11,6 @@ using Smartclean.infrastructure.Repositories;
 using Smartclean.infrastructure.Services;
 using Smartclean.infrastructure.Services.Tokens;
 using StackExchange.Redis;
-using Xunit;
 
 namespace Smartclean.IntegrationTests.Fixtures;
 
@@ -29,10 +27,11 @@ public abstract class PostgreSqlIntegrationTestBase : IAsyncLifetime
     protected IServiceProvider Services => _services;
 
     protected PostgreSqlIntegrationTestBase(
-        PostgreSqlDatabaseFixture database,
-        IConnectionMultiplexer? redisConnection = null,
-        IReadOnlyDictionary<string, string?>? additionalSettings = null,
-        Func<IConfiguration, IEmailService>? emailServiceFactory = null)
+    PostgreSqlDatabaseFixture database,
+    IConnectionMultiplexer? redisConnection = null,
+    IReadOnlyDictionary<string, string?>? additionalSettings = null,
+    Func<IConfiguration, IEmailService>? emailServiceFactory = null,
+    IInterceptor[]? interceptors = null)
     {
         Database = database;
         RedisConnection = redisConnection ?? Redis.Connection;
@@ -64,7 +63,9 @@ public abstract class PostgreSqlIntegrationTestBase : IAsyncLifetime
         services.AddSingleton<IConnectionMultiplexer>(RedisConnection);
         services.AddSingleton<IEmailService>(
             emailServiceFactory?.Invoke(configuration) ?? EmailService);
-        services.AddScoped<AppDbContext>(_ => Database.CreateDbContext());
+        services.AddScoped<AppDbContext>(_ =>
+            Database.CreateDbContext(
+        interceptors ?? Array.Empty<IInterceptor>()));
         services.AddIdentity<AppUser, IdentityRole>(options =>
             {
                 options.User.RequireUniqueEmail = true;
