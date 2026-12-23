@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Smartclean.API.BackgroundServices;
+using Smartclean.API.Observability;
 using Smartclean.Application.Interfaces;
 using Smartclean.Application.Services;
 using Smartclean.Domain.Entities;
@@ -126,7 +127,8 @@ public sealed class EmailBackgroundServiceTests
         IServiceProvider provider) =>
         new(
             provider.GetRequiredService<IServiceScopeFactory>(),
-            provider.GetRequiredService<ILogger<EmailBackgroundService>>());
+            provider.GetRequiredService<ILogger<EmailBackgroundService>>(),
+            provider.GetRequiredService<SmartcleanTelemetry>());
 
     private static (ServiceProvider Provider, Func<int> QueueScopes, Func<int> ProcessorScopes)
         CreateProvider(SingleJobQueue queue, ControlledProcessor processor)
@@ -135,6 +137,8 @@ public sealed class EmailBackgroundServiceTests
         var processorScopeCount = 0;
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddMetrics();
+        services.AddSingleton<SmartcleanTelemetry>();
         services.AddScoped<IEmailQueueRepository>(_ =>
         {
             Interlocked.Increment(ref queueScopeCount);

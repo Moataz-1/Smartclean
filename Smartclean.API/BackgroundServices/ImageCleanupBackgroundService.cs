@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Smartclean.Application.Services;
+using Smartclean.API.Observability;
 using Smartclean.infrastructure.Data;
 
 namespace Smartclean.API.BackgroundServices
@@ -11,17 +12,20 @@ namespace Smartclean.API.BackgroundServices
         private readonly ILogger<ImageCleanupBackgroundService> logger;
         private readonly IConfiguration configuration;
         private readonly PhysicalFileProvider fileProvider;
+        private readonly SmartcleanTelemetry telemetry;
 
         public ImageCleanupBackgroundService(
             IServiceScopeFactory scopeFactory,
             ILogger<ImageCleanupBackgroundService> logger,
             IConfiguration configuration,
-            PhysicalFileProvider fileProvider)
+            PhysicalFileProvider fileProvider,
+            SmartcleanTelemetry telemetry)
         {
             this.scopeFactory = scopeFactory;
             this.logger = logger;
             this.configuration = configuration;
             this.fileProvider = fileProvider;
+            this.telemetry = telemetry;
         }
 
         protected override async Task ExecuteAsync(
@@ -32,6 +36,7 @@ namespace Smartclean.API.BackgroundServices
                 try
                 {
                     await CleanupAsync(stoppingToken);
+                    telemetry.RecordImageCleanupResult(true);
 
                     await Task.Delay(
                         TimeSpan.FromHours(6),
@@ -44,6 +49,7 @@ namespace Smartclean.API.BackgroundServices
                 }
                 catch (Exception ex)
                 {
+                    telemetry.RecordImageCleanupResult(false);
                     logger.LogWarning(
                         "Image cleanup failed. ErrorType: {ErrorType}",
                         ex.GetType().Name);
@@ -140,6 +146,7 @@ namespace Smartclean.API.BackgroundServices
                 }
                 catch (Exception ex)
                 {
+                    telemetry.RecordImageDeletionFailure();
                     logger.LogWarning(
                         "Orphan cleanup failed. ErrorType: {ErrorType}",
                         ex.GetType().Name);

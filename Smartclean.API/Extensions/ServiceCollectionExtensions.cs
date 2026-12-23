@@ -5,6 +5,7 @@ using Microsoft.Extensions.FileProviders;
 using Smartclean.API.BackgroundServices;
 using Smartclean.API.Filters;
 using Smartclean.API.HealthChecks;
+using Smartclean.API.Observability;
 
 
 namespace Smartclean.API.Extensions;
@@ -95,6 +96,7 @@ public static class ServiceCollectionExtensions
         });
         services.AddAutoMapper(_ => { }, AppDomain.CurrentDomain.GetAssemblies());
         services.AddSmartcleanRateLimiting();
+        services.AddSmartcleanObservability(configuration);
         services.AddHostedService<EmailBackgroundService>();
         services.AddHostedService<ImageCleanupBackgroundService>();
         services.AddHealthChecks()

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Smartclean.Application.Interfaces;
+using Smartclean.API.Observability;
 using Smartclean.Application.Services;
 using Smartclean.Domain.Constants;
 using Smartclean.Domain.Entities;
@@ -58,6 +59,8 @@ public abstract class PostgreSqlIntegrationTestBase : IAsyncLifetime
 
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddMetrics();
+        services.AddSingleton<SmartcleanTelemetry>();
         services.AddDataProtection();
         services.AddSingleton<IConfiguration>(configuration);
         services.AddSingleton<IConnectionMultiplexer>(RedisConnection);

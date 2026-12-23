@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Smartclean.API.BackgroundServices;
+using Smartclean.API.Observability;
 using Smartclean.Application.Interfaces;
 using Smartclean.Application.Services;
 using Smartclean.Contracts.DTO;
@@ -79,7 +80,8 @@ public sealed class RealEmailWorkflowIntegrationTests : PostgreSqlIntegrationTes
         };
         var worker = new EmailBackgroundService(
             Services.GetRequiredService<IServiceScopeFactory>(),
-            Services.GetRequiredService<ILogger<EmailBackgroundService>>());
+            Services.GetRequiredService<ILogger<EmailBackgroundService>>(),
+            Services.GetRequiredService<SmartcleanTelemetry>());
 
         await worker.StartAsync(CancellationToken.None);
         IReadOnlyList<EmailJob> completed;
@@ -318,7 +320,8 @@ public sealed class RealEmailWorkflowIntegrationTests : PostgreSqlIntegrationTes
 
     private EmailBackgroundService CreateWorker() => new(
         Services.GetRequiredService<IServiceScopeFactory>(),
-        new RedactedBackgroundServiceLogger(_backgroundServiceErrors));
+        new RedactedBackgroundServiceLogger(_backgroundServiceErrors),
+        Services.GetRequiredService<SmartcleanTelemetry>());
 
     private Task<EmailJob> WaitForJobStatusAsync(
         Guid jobId,

@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.FileProviders;
 using Smartclean.API.Middleware;
+using Smartclean.API.Observability;
 
 namespace Smartclean.API.Extensions;
 
@@ -9,6 +10,7 @@ public static class ApplicationBuilderExtensions
     public static WebApplication UseApiPipeline(
         this WebApplication app)
     {
+        app.UseMiddleware<RequestTelemetryMiddleware>();
         app.UseMiddleware<SecurityHeadersMiddleware>();
         app.UseMiddleware<ExceptionsMiddleware>();
 

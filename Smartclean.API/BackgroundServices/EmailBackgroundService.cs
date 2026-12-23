@@ -1,4 +1,5 @@
 ﻿using Smartclean.Application.Interfaces;
+using Smartclean.API.Observability;
 using Smartclean.Application.Services;
 using Smartclean.Domain.Enums;
 
@@ -10,6 +11,7 @@ namespace Smartclean.API.BackgroundServices
         private readonly IServiceScopeFactory _scopeFactory;
 
         private readonly ILogger<EmailBackgroundService> _logger;
+        private readonly SmartcleanTelemetry _telemetry;
 
         private static readonly TimeSpan PollingInterval =
             TimeSpan.FromSeconds(5);
@@ -22,10 +24,12 @@ namespace Smartclean.API.BackgroundServices
 
         public EmailBackgroundService(
             IServiceScopeFactory scopeFactory,
-            ILogger<EmailBackgroundService> logger)
+            ILogger<EmailBackgroundService> logger,
+            SmartcleanTelemetry telemetry)
         {
             _scopeFactory = scopeFactory;
             _logger = logger;
+            _telemetry = telemetry;
         }
 
         protected override async Task ExecuteAsync(
@@ -57,6 +61,7 @@ namespace Smartclean.API.BackgroundServices
                     }
                     catch (Exception ex)
                     {
+                        _telemetry.RecordEmailQueueFailure();
                         _logger.LogError(
                             "Email queue operation failed. ErrorType: {ErrorType}",
                             ex.GetType().Name);
@@ -173,6 +178,8 @@ namespace Smartclean.API.BackgroundServices
                 _ => throw new ArgumentOutOfRangeException(
                     nameof(result))
             };
+
+            _telemetry.RecordEmailResult(result, updated);
 
             if (!updated)
             {
