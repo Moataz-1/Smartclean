@@ -1,14 +1,35 @@
+# Visual Studio
 .vs/
-.vs/
-bin/
-obj/
-
 *.user
 *.suo
 *.cache
+
+# Build output
+bin/
+obj/
+TestResults/
+
+# Local configuration
 **/appsettings.Development.json
 **/appsettings.Local.json
+**/appsettings.*.Local.json
+**/appsettings.Secrets.json
+
 # Local secrets
 **/secrets.json
 **/.env
-**/.env.local
+**/.env.*
+
+# Safe environment templates
+!**/.env.example
+!**/.env.sample
+!**/.env.template
+
+# Certificates and private keys
+*.pfx
+*.p12
+*.pem
+*.key
+
+# Local logs
+*.log
