@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [quality, http, telemetry, database, reliability]
+        scenario: [quality, http, telemetry, database, reliability, storage]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -140,8 +140,37 @@ jobs:
             exit 0
           fi
           dotnet build Smartclean.API/Smartclean.API.csproj --configuration Release
-          if [[ "$SCENARIO" == http ]]; then export SMARTCLEAN_SEED_HTTP_CASES=true; fi
+          if [[ "$SCENARIO" == http || "$SCENARIO" == storage ]]; then export SMARTCLEAN_SEED_HTTP_CASES=true; fi
           dotnet run --project tests/performance/Seed/Smartclean.PerformanceSeed.csproj --configuration Release
+          if [[ "$SCENARIO" == storage ]]; then
+            export ASPNETCORE_WEBROOT="$RUNNER_TEMP/storage-root"
+            mkdir -p "$ASPNETCORE_WEBROOT"
+            publish_a="$RUNNER_TEMP/storage-release-a"
+            publish_b="$RUNNER_TEMP/storage-release-b"
+            state="$RUNNER_TEMP/storage-state.json"
+            dotnet publish Smartclean.API/Smartclean.API.csproj --configuration Release --no-build --output "$publish_a"
+            start_storage_api() {
+              local release="$1"
+              (cd "$release"; exec dotnet Smartclean.API.dll) > "$RUNNER_TEMP/smartclean-ci-api.log" 2>&1 &
+              api_pid=$!
+              local ready=false
+              for i in {1..40}; do
+                if [[ "$(curl --fail --silent https://localhost:7252/health/ready || true)" == Healthy ]]; then ready=true; break; fi
+                if ! kill -0 "$api_pid" 2>/dev/null; then break; fi
+                sleep 2
+              done
+              if [[ "$ready" != true ]]; then echo "Published API failed readiness."; tail -n 40 "$RUNNER_TEMP/smartclean-ci-api.log"; exit 1; fi
+            }
+            start_storage_api "$publish_a"
+            python3 tests/storage/file_storage.py create "$state" "$publish_a" | tee "$RUNNER_TEMP/smartclean-ci-results/storage.txt"
+            kill "$api_pid"
+            wait "$api_pid" || true
+            api_pid=
+            dotnet publish Smartclean.API/Smartclean.API.csproj --configuration Release --no-build --output "$publish_b"
+            start_storage_api "$publish_b"
+            python3 tests/storage/file_storage.py verify "$state" "$publish_b" | tee -a "$RUNNER_TEMP/smartclean-ci-results/storage.txt"
+            exit 0
+          fi
           if [[ "$SCENARIO" == reliability ]]; then
             dotnet run --project tests/reliability/Probe/Smartclean.ReliabilityProbe.csproj --configuration Release -- prepare | tee "$RUNNER_TEMP/smartclean-ci-results/reliability.txt"
             dotnet run --project Smartclean.API/Smartclean.API.csproj --configuration Release --no-build --no-launch-profile > "$RUNNER_TEMP/smartclean-ci-api.log" 2>&1 &
