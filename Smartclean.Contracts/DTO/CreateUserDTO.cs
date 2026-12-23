@@ -6,13 +6,11 @@ namespace Smartclean.Contracts.DTO
     public class CreateUserDTO
     {
         [Required]
-        [EmailAddress]
-        [StringLength(256)]
+        [StringLength(150)]
         [TextInput]
         public string Name { get; set; } = string.Empty;
 
         [Required]
-        [EmailAddress]
         [StringLength(256)]
         [TextInput]
         public string UserName { get; set; } = string.Empty;

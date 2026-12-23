@@ -1,4 +1,5 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿using Smartclean.Contracts.Validation;
+using System.ComponentModel.DataAnnotations;
 
 namespace Smartclean.Contracts.DTO
 {
@@ -7,6 +8,7 @@ namespace Smartclean.Contracts.DTO
         [Required]
         [EmailAddress]
         [StringLength(256)]
+        [TextInput]
         public required string Email { get; set; }
     }
 }

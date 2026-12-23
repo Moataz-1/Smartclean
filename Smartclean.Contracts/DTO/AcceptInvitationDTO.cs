@@ -6,7 +6,6 @@ namespace Smartclean.Contracts.DTO
     public class AcceptInvitationDTO
     {
         [Required]
-        [EmailAddress]
         [StringLength(450)]
         [TextInput]
         public string UserId { get; set; } = string.Empty;

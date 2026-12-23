@@ -31,13 +31,11 @@ namespace Smartclean.Contracts.DTO
     public record RegisterDTO : LoginDTO
     {
         [Required]
-        [EmailAddress]
-        [StringLength(256)]
+        [StringLength(150)]
         [TextInput]
         public required string Name { get; set; }
 
         [Required]
-        [EmailAddress]
         [StringLength(256)]
         [TextInput]
         public required string UserName { get; set; }
