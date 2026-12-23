@@ -8,7 +8,7 @@ namespace Smartclean.Contracts.Sharing
         {
             var encodedEmail = Uri.EscapeDataString(email);
             var encodedToken = Uri.EscapeDataString(token);
-            var verificationLink = WebUtility.HtmlEncode(
+            var verificationLink = EmailLinkEncoder.Encode(
                 $"{component}?email={encodedEmail}&token={encodedToken}");
             var safeMessage = WebUtility.HtmlEncode(message);
 

@@ -10,8 +10,7 @@ namespace Smartclean.Contracts.Sharing
         {
             var safeName = WebUtility.HtmlEncode(name);
 
-            var safeUrl = WebUtility.HtmlEncode(
-                invitationUrl);
+            var safeUrl = EmailLinkEncoder.Encode(invitationUrl);
 
             return $"""
                 <!DOCTYPE html>

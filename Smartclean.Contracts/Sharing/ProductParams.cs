@@ -1,4 +1,5 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿using Smartclean.Contracts.Validation;
+using System.ComponentModel.DataAnnotations;
 
 namespace Smartclean.Contracts.Sharing
 {
@@ -18,6 +19,7 @@ namespace Smartclean.Contracts.Sharing
         public int? CategoryId { get; set; }
 
         [StringLength(100)]
+        [TextInput]
         public string? Search { get; set; }
 
         public int pageSize

@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Http;
+using Smartclean.Contracts.Validation;
 using System.ComponentModel.DataAnnotations;
 
 
@@ -30,10 +31,12 @@ namespace Smartclean.Contracts.DTO
 
         [Required]
         [StringLength(100)]
+        [TextInput]
         public required string Name { get; set; }
 
         [Required]
         [StringLength(2000)]
+        [TextInput(AllowMultiline = true)]
         public required string Description { get; set; }
 
         public decimal NewPrice { get; set; }

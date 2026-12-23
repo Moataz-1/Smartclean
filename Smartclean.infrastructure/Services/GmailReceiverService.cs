@@ -1,8 +1,9 @@
 ﻿using MailKit;
 using MailKit.Net.Imap;
 using Microsoft.Extensions.Configuration;
-using Smartclean.Contracts.DTO;
 using Smartclean.Application.Interfaces;
+using Smartclean.Contracts.DTO;
+using Smartclean.infrastructure.Services;
 
 namespace Smartclean.Application.Services
 {
@@ -51,7 +52,7 @@ namespace Smartclean.Application.Services
                 {
                     From = msg.From.ToString(),
                     Subject = msg.Subject ?? string.Empty,
-                    Content = msg.TextBody ?? msg.HtmlBody ?? string.Empty,
+                    Content = IncomingEmailTextConverter.GetPlainText(msg),
                     ReceivedAt = msg.Date.DateTime
                 });
             }

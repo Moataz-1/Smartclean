@@ -1,12 +1,10 @@
-﻿using System.Net;
-
-namespace Smartclean.Contracts.Sharing
+﻿namespace Smartclean.Contracts.Sharing
 {
     public static class PasswordResetEmailBody
     {
         public static string Create(string resetUrl)
         {
-            var safeUrl = WebUtility.HtmlEncode(resetUrl);
+            var safeUrl = EmailLinkEncoder.Encode(resetUrl);
 
             return $"""
                 <!DOCTYPE html>
