@@ -59,6 +59,31 @@ if (!(await users.CreateAsync(customer, Required("SMARTCLEAN_PERF_PASSWORD"))).S
     !(await users.AddToRoleAsync(customer, AppRoles.Customer)).Succeeded)
     throw new InvalidOperationException("Failed to provision synthetic customer.");
 
+// Additional synthetic identities are opt-in for the HTTP regression suite only.
+if (Environment.GetEnvironmentVariable("SMARTCLEAN_SEED_HTTP_CASES") == "true")
+{
+    foreach (var (testEmail, role) in new[]
+    {
+        ("http-second@example.invalid", AppRoles.Customer),
+        ("http-admin@example.invalid", AppRoles.Admin),
+        ("http-pending@example.invalid", AppRoles.Customer)
+    })
+    {
+        var testUser = new AppUser
+        {
+            UserName = testEmail,
+            Email = testEmail,
+            Name = "HTTP regression fixture",
+            EmailConfirmed = true,
+            IsApproved = testEmail != "http-pending@example.invalid",
+            LockoutEnabled = true
+        };
+        if (!(await users.CreateAsync(testUser, Required("SMARTCLEAN_PERF_PASSWORD"))).Succeeded ||
+            !(await users.AddToRoleAsync(testUser, role)).Succeeded)
+            throw new InvalidOperationException("Failed to provision synthetic HTTP test user.");
+    }
+}
+
 var categories = Enumerable.Range(1, 20).Select(i => new Category
 {
     Name = $"Performance Category {i:D2}",
