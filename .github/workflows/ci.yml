@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [quality, http, telemetry]
+        scenario: [quality, http, telemetry, database]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -83,7 +83,7 @@ jobs:
           openssl pkcs12 -export -out "$RUNNER_TEMP/t21.pfx" -inkey "$RUNNER_TEMP/t21.key" -in "$RUNNER_TEMP/t21.crt" -passout env:ASPNETCORE_Kestrel__Certificates__Default__Password
           sudo cp "$RUNNER_TEMP/t21.crt" /usr/local/share/ca-certificates/smartclean-t21.crt
           sudo update-ca-certificates
-          docker run --rm -d --name smartclean-t21-pg -p 127.0.0.1:5432:5432 -e POSTGRES_DB=smartclean_performance_test -e POSTGRES_USER=smartclean_perf_test -e POSTGRES_PASSWORD="$db_password" postgres:16
+          docker run --rm -d --name smartclean-t21-pg --label smartclean.test=ci -p 127.0.0.1:5432:5432 -e POSTGRES_DB=smartclean_performance_test -e POSTGRES_USER=smartclean_perf_test -e POSTGRES_PASSWORD="$db_password" postgres:16
           docker run --rm -d --name smartclean-t21-redis -p 127.0.0.1:6379:6379 redis:7
           for i in {1..30}; do
             if docker exec smartclean-t21-pg pg_isready -U smartclean_perf_test -d smartclean_performance_test && docker exec smartclean-t21-redis redis-cli ping | grep -qx PONG; then break; fi
@@ -138,6 +138,35 @@ jobs:
           dotnet build Smartclean.API/Smartclean.API.csproj --configuration Release
           if [[ "$SCENARIO" == http ]]; then export SMARTCLEAN_SEED_HTTP_CASES=true; fi
           dotnet run --project tests/performance/Seed/Smartclean.PerformanceSeed.csproj --configuration Release
+          if [[ "$SCENARIO" == database ]]; then
+            bash tests/database/backup_restore.sh | tee "$RUNNER_TEMP/smartclean-ci-results/database.txt"
+            export ConnectionStrings__Smartclean="Host=127.0.0.1;Port=5432;Database=smartclean_migration_test;Username=smartclean_perf_test;Password=$db_password"
+            dotnet run --project tests/database/Probe/Smartclean.DatabaseProbe.csproj --configuration Release -- upgrade | tee -a "$RUNNER_TEMP/smartclean-ci-results/database.txt"
+            export ConnectionStrings__Smartclean="Host=127.0.0.1;Port=5432;Database=smartclean_restore_test;Username=smartclean_perf_test;Password=$db_password"
+            dotnet run --project tests/database/Probe/Smartclean.DatabaseProbe.csproj --configuration Release -- restore | tee -a "$RUNNER_TEMP/smartclean-ci-results/database.txt"
+            dotnet run --project Smartclean.API/Smartclean.API.csproj --configuration Release --no-build --no-launch-profile > "$RUNNER_TEMP/smartclean-ci-api.log" 2>&1 &
+            api_pid=$!
+            ready=false
+            for i in {1..35}; do
+              if [[ "$(curl --fail --silent https://localhost:7252/health/ready || true)" == Healthy ]]; then ready=true; break; fi
+              if ! kill -0 "$api_pid" 2>/dev/null; then break; fi
+              sleep 2
+            done
+            if [[ "$ready" != true ]]; then echo "Restored API failed readiness."; tail -n 40 "$RUNNER_TEMP/smartclean-ci-api.log"; exit 1; fi
+            python3 - <<'PY' | tee -a "$RUNNER_TEMP/smartclean-ci-results/database.txt"
+          import sys
+          sys.path.insert(0, "tests/http")
+          from http_regression import Client, EMAIL, PRODUCT
+          client = Client()
+          if client.login(EMAIL)[0] != 200:
+              raise SystemExit("FAIL: restored customer login")
+          status, data, _ = client.send("GET", PRODUCT + "get-all?Search=Performance&pageSize=10")
+          if status != 200 or data["totalCount"] != 1000 or len(data["data"]) != 10:
+              raise SystemExit("FAIL: restored catalog")
+          print("PASS: restored API ready, customer login and catalog read.")
+          PY
+            exit 0
+          fi
           if [[ "$SCENARIO" == http ]]; then
             dotnet run --project Smartclean.API/Smartclean.API.csproj --configuration Release --no-build --no-launch-profile > "$RUNNER_TEMP/smartclean-ci-api.log" 2>&1 &
             api_pid=$!
