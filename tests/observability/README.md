@@ -8,3 +8,19 @@
 - The branch workflow runs full regression tests with disposable PostgreSQL, Redis and trusted local SMTP certificate; checks known vulnerable packages; separately exercises real API readiness loss and recovery for both dependencies, checks HTTP auth behavior, verifies actual OTLP exports and absence of raw request canary. The CI sink checks presence of metric names in binary envelopes; unit tests validate dimensions, values, statuses and outcome mapping.
 
 No real account, production API, database or credentials are used.
+
+## Verified on 2026-12-23
+
+[Successful GitHub Actions run 51348784698](https://github.com/Moataz-1/Smartclean/actions/runs/51348784698), tested commit 17c67ea46e1663a5fa9dec892f4f4ebdf57b8903.
+
+- Release build: passed.
+- Unit tests: 55/55; integration tests: 102/102; total 157/157. Both projects passed, including 21 new observability test cases.
+- NuGet dependency audit including transitive packages: no known vulnerable packages at time of run.
+- Healthy liveness and readiness: 200; anonymous products and unmatched route: 401.
+- Redis outage: liveness 200, readiness 503 (about 5 seconds); readiness 200 after recovery.
+- PostgreSQL outage: liveness 200, readiness 503 (about 2 seconds); readiness 200 after recovery.
+- Real OTLP/HTTP export: seven expected instrument names received (HTTP request count and duration, dependency status and duration, worker outcomes, process CPU time and working set). No raw request canary found in the captured binary exports. Unit tests separately verify metric dimensions, values, and worker outcome mapping.
+
+First run [51348190929](https://github.com/Moataz-1/Smartclean/actions/runs/51348190929) passed 157 regression tests but timed out after 20 seconds during the PostgreSQL outage check. Replaced the readiness probe with a bounded non-pooled PostgreSQL connection and SELECT 1; the full second run passed. Existing application connection/query timeouts and rate limits were not changed. Results are from temporary CI services, not a production deployment.
+
+Task 20 was merged to main (12c09eaef36411a4319bddfdd5bfa4e258f4cc41); Task 21 remains isolated on this branch. Production collector, dashboard, alert routing and distributed tracing remain outside this phase.
