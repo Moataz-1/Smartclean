@@ -4,7 +4,9 @@ import { check, sleep } from 'k6';
 const BASE = 'https://localhost:7252';
 const vus = Number(__ENV.PERF_VUS || '5');
 if (![5, 10, 20].includes(vus)) throw new Error('Allowed local test sizes: 5, 10, 20 VUs.');
-const iterations = 10;
+// Respect the unchanged production limiter of 120 requests/minute/IP.
+const iterations = 5;
+const pauseSeconds = vus === 20 ? 65 : vus === 10 ? 32 : 1;
 const paths = {
     products: '/api/Products/get-all?PageNumber=1&pageSize=10',
     search: '/api/Products/get-all?PageNumber=1&pageSize=10&Search=Performance&Sort=PriceAsc',
@@ -13,7 +15,7 @@ const paths = {
 };
 export const options = {
     scenarios: {
-        catalog: { executor: 'per-vu-iterations', vus, iterations, maxDuration: '2m' },
+        catalog: { executor: 'per-vu-iterations', vus, iterations, maxDuration: '7m' },
     },
     thresholds: {
         iterations: ['count==' + (vus * iterations)],
@@ -39,7 +41,7 @@ function valid(endpoint, r) {
 }
 
 export function setup() {
-    if (!__ENV.SMARTCLEAN_PERF_EMAIL || !__ENV.SMARTCLEAN_PERF_PASSWORD) {
+    if (!__ENV.SMARTCLEAN_PERF_EMAIL || !__ENV.SMARTCLEAN_PERF_EMAIL.endsWith('@example.invalid') || !__ENV.SMARTCLEAN_PERF_PASSWORD) {
         throw new Error('Synthetic test credentials are required.');
     }
     const csrf = http.get(BASE + '/api/Account/csrf-token');
@@ -71,5 +73,5 @@ export default function (data) {
         });
         check(response, { [endpoint + ' returns expected data']: r => valid(endpoint, r) });
     }
-    sleep(1);
+    if (__ITER < iterations - 1) sleep(pauseSeconds);
 }
