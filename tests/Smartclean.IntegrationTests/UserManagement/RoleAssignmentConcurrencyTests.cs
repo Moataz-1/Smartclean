@@ -81,12 +81,12 @@ public sealed class RoleAssignmentConcurrencyTests
 
         Assert.Equal(2, _gate.Arrivals);
 
-        Assert.Single(results.Where(
-            result => result == RoleAssignmentResult.Success));
+        Assert.Single(results,
+            result => result == RoleAssignmentResult.Success);
 
-        Assert.Single(results.Where(
+        Assert.Single(results,
             result => result ==
-                RoleAssignmentResult.ConcurrencyConflict));
+                RoleAssignmentResult.ConcurrencyConflict);
 
         var expectedRole =
             results[0] == RoleAssignmentResult.Success
