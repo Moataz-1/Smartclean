@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [quality, http, telemetry, database]
+        scenario: [quality, http, telemetry, database, reliability]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -84,7 +84,11 @@ jobs:
           sudo cp "$RUNNER_TEMP/t21.crt" /usr/local/share/ca-certificates/smartclean-t21.crt
           sudo update-ca-certificates
           docker run --rm -d --name smartclean-t21-pg --label smartclean.test=ci -p 127.0.0.1:5432:5432 -e POSTGRES_DB=smartclean_performance_test -e POSTGRES_USER=smartclean_perf_test -e POSTGRES_PASSWORD="$db_password" postgres:16
-          docker run --rm -d --name smartclean-t21-redis -p 127.0.0.1:6379:6379 redis:7
+          if [[ "$SCENARIO" == reliability ]]; then
+            docker run -d --name smartclean-t21-redis --label smartclean.test=ci -p 127.0.0.1:6379:6379 redis:7 redis-server --appendonly yes --appendfsync always
+          else
+            docker run --rm -d --name smartclean-t21-redis -p 127.0.0.1:6379:6379 redis:7
+          fi
           for i in {1..30}; do
             if docker exec smartclean-t21-pg pg_isready -U smartclean_perf_test -d smartclean_performance_test && docker exec smartclean-t21-redis redis-cli ping | grep -qx PONG; then break; fi
             sleep 2
@@ -109,7 +113,7 @@ jobs:
               if failed or passed != total:
                   raise SystemExit("Tests failed or were skipped")
               summaries.append((total, passed))
-          if len(summaries) != 2 or sum(x[0] for x in summaries) < 157 or min(x[0] for x in summaries) < 55 or max(x[0] for x in summaries) < 102:
+          if len(summaries) != 2 or sum(x[0] for x in summaries) < 160 or min(x[0] for x in summaries) < 55 or max(x[0] for x in summaries) < 105:
               raise SystemExit("Regression suite missing tests")
           print(f"PASS: {sum(x[1] for x in summaries)} tests in {len(summaries)} test projects")
           PY
@@ -138,6 +142,21 @@ jobs:
           dotnet build Smartclean.API/Smartclean.API.csproj --configuration Release
           if [[ "$SCENARIO" == http ]]; then export SMARTCLEAN_SEED_HTTP_CASES=true; fi
           dotnet run --project tests/performance/Seed/Smartclean.PerformanceSeed.csproj --configuration Release
+          if [[ "$SCENARIO" == reliability ]]; then
+            dotnet run --project tests/reliability/Probe/Smartclean.ReliabilityProbe.csproj --configuration Release -- prepare | tee "$RUNNER_TEMP/smartclean-ci-results/reliability.txt"
+            dotnet run --project Smartclean.API/Smartclean.API.csproj --configuration Release --no-build --no-launch-profile > "$RUNNER_TEMP/smartclean-ci-api.log" 2>&1 &
+            api_pid=$!
+            ready=false
+            for i in {1..35}; do
+              if [[ "$(curl --fail --silent https://localhost:7252/health/ready || true)" == Healthy ]]; then ready=true; break; fi
+              if ! kill -0 "$api_pid" 2>/dev/null; then break; fi
+              sleep 2
+            done
+            if [[ "$ready" != true ]]; then echo "API failed readiness."; tail -n 40 "$RUNNER_TEMP/smartclean-ci-api.log"; exit 1; fi
+            dotnet run --project tests/reliability/Probe/Smartclean.ReliabilityProbe.csproj --configuration Release -- verify | tee -a "$RUNNER_TEMP/smartclean-ci-results/reliability.txt"
+            python3 tests/reliability/redis_restart.py 2>&1 | tee -a "$RUNNER_TEMP/smartclean-ci-results/reliability.txt"
+            exit 0
+          fi
           if [[ "$SCENARIO" == database ]]; then
             bash tests/database/backup_restore.sh | tee "$RUNNER_TEMP/smartclean-ci-results/database.txt"
             export ConnectionStrings__Smartclean="Host=127.0.0.1;Port=5432;Database=smartclean_migration_test;Username=smartclean_perf_test;Password=$db_password"
