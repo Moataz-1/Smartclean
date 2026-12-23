@@ -1,0 +1,115 @@
+name: Task 20 isolated performance
+on:
+  push:
+    branches: [task-20-performance-testing]
+    paths:
+      - 'tests/performance/**'
+      - '.github/workflows/task20-performance.yml'
+permissions:
+  contents: read
+concurrency:
+  group: task20-performance-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [health, catalog-5, catalog-10, catalog-20]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: grafana/setup-k6-action@v1
+      - name: Provision isolated services and benchmark
+        shell: bash
+        env:
+          PERF_SCENARIO: ${{ matrix.scenario }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/perf-results"
+          api_pid=
+          cleanup() {
+            if [[ -n "$api_pid" ]]; then kill "$api_pid" 2>/dev/null || true; fi
+            docker rm -f smartclean-perf-pg smartclean-perf-redis >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          db_password=$(openssl rand -hex 24)
+          export SMARTCLEAN_PERF_PASSWORD="Aa1!$(openssl rand -hex 24)"
+          export Token__Secret=$(openssl rand -hex 32)
+          export ASPNETCORE_Kestrel__Certificates__Default__Password=$(openssl rand -hex 24)
+          for secret in "$db_password" "$SMARTCLEAN_PERF_PASSWORD" "$Token__Secret" "$ASPNETCORE_Kestrel__Certificates__Default__Password"; do
+            echo "::add-mask::$secret"
+          done
+          export ConnectionStrings__Smartclean="Host=127.0.0.1;Port=5432;Database=smartclean_performance_test;Username=smartclean_perf_test;Password=$db_password"
+          export ConnectionStrings__Redis=127.0.0.1:6379
+          export SMARTCLEAN_PERF_EMAIL=performance@example.invalid
+          export Token__Issuer=https://localhost:7252
+          export Token__Audience=Smartclean.API
+          export AppSettings__FrontendBaseUrl=https://localhost:4200
+          export AllowedHosts=localhost
+          export SuperAdmin__BootstrapEnabled=false
+          export ImageCleanup__DeleteOrphans=false
+          export EmailSettings__smtp=127.0.0.1
+          export EmailSettings__From=performance@example.invalid
+          export ASPNETCORE_ENVIRONMENT=Production
+          export DOTNET_ENVIRONMENT=Production
+          export ASPNETCORE_URLS=https://localhost:7252
+          export ASPNETCORE_Kestrel__Certificates__Default__Path="$RUNNER_TEMP/perf.pfx"
+          export SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+          openssl req -x509 -newkey rsa:2048 -sha256 -nodes -days 1 -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' -keyout "$RUNNER_TEMP/perf.key" -out "$RUNNER_TEMP/perf.crt" >/dev/null 2>&1
+          openssl pkcs12 -export -out "$RUNNER_TEMP/perf.pfx" -inkey "$RUNNER_TEMP/perf.key" -in "$RUNNER_TEMP/perf.crt" -passout env:ASPNETCORE_Kestrel__Certificates__Default__Password
+          sudo cp "$RUNNER_TEMP/perf.crt" /usr/local/share/ca-certificates/smartclean-perf.crt
+          sudo update-ca-certificates
+          docker run --rm -d --name smartclean-perf-pg -p 127.0.0.1:5432:5432 -e POSTGRES_DB=smartclean_performance_test -e POSTGRES_USER=smartclean_perf_test -e POSTGRES_PASSWORD="$db_password" postgres:16
+          docker run --rm -d --name smartclean-perf-redis -p 127.0.0.1:6379:6379 redis:7
+          for i in {1..30}; do
+            if docker exec smartclean-perf-pg pg_isready -U smartclean_perf_test -d smartclean_performance_test && docker exec smartclean-perf-redis redis-cli ping | grep -qx PONG; then break; fi
+            sleep 2
+          done
+          docker exec smartclean-perf-pg pg_isready -U smartclean_perf_test -d smartclean_performance_test
+          docker exec smartclean-perf-redis redis-cli ping | grep -qx PONG
+          dotnet build Smartclean.API/Smartclean.API.csproj --configuration Release
+          dotnet run --project tests/performance/Seed/Smartclean.PerformanceSeed.csproj --configuration Release
+          dotnet run --project Smartclean.API/Smartclean.API.csproj --configuration Release --no-build --no-launch-profile > "$RUNNER_TEMP/perf-api.log" 2>&1 &
+          api_pid=$!
+          ready=false
+          for i in {1..40}; do
+            if [[ "$(curl --fail --silent https://localhost:7252/health/ready || true)" == Healthy ]]; then ready=true; break; fi
+            if ! kill -0 "$api_pid" 2>/dev/null; then break; fi
+            sleep 2
+          done
+          if [[ "$ready" != true ]]; then
+            echo "API failed to become ready."
+            tail -n 40 "$RUNNER_TEMP/perf-api.log"
+            exit 1
+          fi
+          { k6 version; dotnet --version; echo "Logical CPUs: $(nproc)"; free -h; } | tee "$RUNNER_TEMP/perf-results/environment.txt"
+          # Start measurements in a fresh rate-limit window; keep all real API policies intact.
+          sleep 65
+          case "$PERF_SCENARIO" in
+            health)
+              status=0
+              k6 run tests/performance/smoke.js 2>&1 | tee "$RUNNER_TEMP/perf-results/smoke.txt" || status=1
+              sleep 65
+              k6 run tests/performance/health-baseline.js 2>&1 | tee "$RUNNER_TEMP/perf-results/health.txt" || status=1
+              exit "$status"
+              ;;
+            catalog-5|catalog-10|catalog-20)
+              export PERF_VUS="${PERF_SCENARIO#catalog-}"
+              k6 run tests/performance/catalog-baseline.js 2>&1 | tee "$RUNNER_TEMP/perf-results/$PERF_SCENARIO.txt"
+              ;;
+            *) exit 1 ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: task20-${{ matrix.scenario }}
+          path: ${{ runner.temp }}/perf-results/
+          retention-days: 7
+          if-no-files-found: warn
