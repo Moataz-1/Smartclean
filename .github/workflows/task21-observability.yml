@@ -128,7 +128,7 @@ jobs:
             local path="$2"
             local label="$3"
             local status
-            status=$(curl --silent --show-error --max-time 20 -o "$RUNNER_TEMP/response.txt" -w '%{http_code}' "https://localhost:7252$path")
+            status=$(curl --silent --show-error --max-time 10 -o "$RUNNER_TEMP/response.txt" -w '%{http_code}' "https://localhost:7252$path")
             if [[ "$status" != "$expected" ]]; then
               echo "FAIL: $label expected $expected, got $status"
               return 1
