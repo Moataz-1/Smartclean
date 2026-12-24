@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Smartclean.Domain.Entities;
+using Smartclean.Domain.Entities.CleanCheck;
 using Smartclean.Domain.Entities.Product;
 using System.Reflection;
 
@@ -19,6 +20,9 @@ namespace Smartclean.infrastructure.Data
         public virtual DbSet<Photo> Photos { get; set; }
         public virtual DbSet<Address> Addresses { get; set; }
         public DbSet<EmailJob> EmailJobs { get; set; }
+        public DbSet<Company> Companies { get; set; }
+
+        public DbSet<CompanyCustomer> CompanyCustomers { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

@@ -7,6 +7,7 @@ on:
       - task-24-database-recovery
       - task-25-redis-jobs-reliability
       - task-26-persistent-storage
+      - 'cc-*'
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -113,7 +114,7 @@ jobs:
               if failed or passed != total:
                   raise SystemExit("Tests failed or were skipped")
               summaries.append((total, passed))
-          if len(summaries) != 2 or sum(x[0] for x in summaries) < 160 or min(x[0] for x in summaries) < 55 or max(x[0] for x in summaries) < 105:
+          if len(summaries) != 2 or sum(x[0] for x in summaries) < 169 or min(x[0] for x in summaries) < 55 or max(x[0] for x in summaries) < 114:
               raise SystemExit("Regression suite missing tests")
           print(f"PASS: {sum(x[1] for x in summaries)} tests in {len(summaries)} test projects")
           PY
