@@ -1,7 +1,10 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using Smartclean.Application.Interfaces;
+using Smartclean.Application.Interfaces.CleanCheck;
 using Smartclean.Application.Services;
+using Smartclean.Application.Services.CleanCheck;
 using Smartclean.infrastructure.Repositories;
+using Smartclean.infrastructure.Repositories.CleanCheck;
 using Smartclean.infrastructure.Services;
 
 namespace Smartclean.infrastructure.Extensions;
@@ -25,7 +28,9 @@ public static class RepositoryServiceExtensions
         services.AddScoped<IEmailReceiverService, GmailReceiverService>();
         services.AddScoped<IGenerateToken, GenerateToken>();
         services.AddSingleton<IImageManagementService, ImageManagementService>();
+        services.AddScoped<ICompanyRepository, CompanyRepository>();
 
+        services.AddScoped<ICompanyService, CompanyService>();
         return services;
     }
 }

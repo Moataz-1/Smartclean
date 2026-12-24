@@ -2,8 +2,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Smartclean.Application.Interfaces;
 using Smartclean.API.Observability;
+using Smartclean.Application.Interfaces;
 using Smartclean.Application.Services;
 using Smartclean.Domain.Constants;
 using Smartclean.Domain.Entities;
@@ -12,8 +12,10 @@ using Smartclean.infrastructure.Repositories;
 using Smartclean.infrastructure.Services;
 using Smartclean.infrastructure.Services.Tokens;
 using StackExchange.Redis;
-
 namespace Smartclean.IntegrationTests.Fixtures;
+
+using Smartclean.Application.Interfaces.CleanCheck;
+using Smartclean.infrastructure.Repositories.CleanCheck;
 
 [Collection(PostgreSqlIntegrationCollection.Name)]
 public abstract class PostgreSqlIntegrationTestBase : IAsyncLifetime
@@ -89,6 +91,7 @@ public abstract class PostgreSqlIntegrationTestBase : IAsyncLifetime
         services.AddScoped<IGenerateToken, GenerateToken>();
         services.AddScoped<AuthRepository>();
         services.AddScoped<UserManagementRepository>();
+        services.AddScoped<ICompanyRepository, CompanyRepository>();
         services.AddScoped<EmailJobProcessor>();
         services.AddScoped<IEmailJobProcessor>(provider =>
             provider.GetRequiredService<EmailJobProcessor>());

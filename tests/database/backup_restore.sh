@@ -19,6 +19,29 @@ psql_test() {
   docker exec "$container" psql -X -v ON_ERROR_STOP=1 -U "$role" -d "$database" -At "$@"
 }
 test "$(psql_test "$source_db" -c 'SELECT current_database()')" = "$source_db"
+psql_test "$source_db" -c "
+WITH inserted_company AS (
+    INSERT INTO cleancheck.\"Companies\"
+        (\"Name\", \"Street\", \"HouseNumber\",
+         \"ZipCode\", \"City\", \"IsActive\", \"CreatedAtUtc\")
+    VALUES
+        ('Backup Test Company', 'Test Street', '10',
+         '38518', 'Gifhorn', true, CURRENT_TIMESTAMP)
+    RETURNING \"Id\"
+)
+INSERT INTO cleancheck.\"CompanyCustomers\"
+    (\"CompanyId\", \"CustomerUserId\", \"CreatedAtUtc\")
+SELECT c.\"Id\", u.\"Id\", CURRENT_TIMESTAMP
+FROM inserted_company c
+CROSS JOIN public.\"AspNetUsers\" u
+WHERE u.\"Email\" = 'performance@example.invalid';
+"
+
+test "$(psql_test "$source_db" -c 'SELECT count(*) FROM cleancheck."Companies"')" = 1
+
+test "$(psql_test "$source_db" -c 'SELECT count(*) FROM cleancheck."CompanyCustomers"')" = 1
+
+echo "PASS: CleanCheck backup test data created."
 archive="$RUNNER_TEMP/smartclean-disposable.dump"
 trap 'rm -f -- "$archive"' EXIT
 docker exec "$container" pg_dump -U "$role" --format=custom --no-owner --no-acl "$source_db" > "$archive"
@@ -45,3 +68,30 @@ test "$index" = 1
 fk=$(psql_test "$restore_db" -c "SELECT count(*) FROM pg_constraint WHERE conname='FK_Products_Categories_CategoryId' AND confdeltype='r'")
 test "$fk" = 1
 echo "PASS: unique single-role index and restrictive category foreign key survived restore."
+
+for table in Companies CompanyCustomers; do
+  query="SELECT count(*) || ':' || md5(COALESCE(string_agg(to_jsonb(t)::text, '|' ORDER BY to_jsonb(t)::text), '')) FROM cleancheck.\"$table\" t"
+
+  original=$(psql_test "$source_db" -c "$query")
+  restored=$(psql_test "$restore_db" -c "$query")
+
+  if [[ "$original" != "$restored" ]]; then
+    echo "FAIL: restored CleanCheck data differs for $table" >&2
+    exit 1
+  fi
+
+  echo "PASS: restored CleanCheck rows match $table."
+done
+
+cleancheck_index=$(psql_test "$restore_db" -c "
+SELECT count(*)
+FROM pg_indexes
+WHERE schemaname = 'cleancheck'
+AND tablename = 'CompanyCustomers'
+AND indexname = 'IX_CompanyCustomers_CompanyId_CustomerUserId'
+AND indexdef LIKE 'CREATE UNIQUE INDEX%'
+")
+
+test "$cleancheck_index" = 1
+
+echo "PASS: CleanCheck unique index survived restore."

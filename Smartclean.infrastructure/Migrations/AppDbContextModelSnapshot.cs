@@ -265,6 +265,88 @@ namespace Smartclean.infrastructure.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.Company", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("City")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("HouseNumber")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Street")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ZipCode")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsActive", "Name", "Id");
+
+                    b.ToTable("Companies", "cleancheck");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CompanyCustomer", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CustomerUserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerUserId");
+
+                    b.HasIndex("CompanyId", "CustomerUserId")
+                        .IsUnique();
+
+                    b.ToTable("CompanyCustomers", "cleancheck");
+                });
+
             modelBuilder.Entity("Smartclean.Domain.Entities.EmailJob", b =>
                 {
                     b.Property<Guid>("Id")
@@ -477,6 +559,25 @@ namespace Smartclean.infrastructure.Migrations
                     b.Navigation("AppUser");
                 });
 
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CompanyCustomer", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.Company", "Company")
+                        .WithMany("Customers")
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Smartclean.Domain.Entities.AppUser", "CustomerUser")
+                        .WithMany()
+                        .HasForeignKey("CustomerUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Company");
+
+                    b.Navigation("CustomerUser");
+                });
+
             modelBuilder.Entity("Smartclean.Domain.Entities.Product.Photo", b =>
                 {
                     b.HasOne("Smartclean.Domain.Entities.Product.Product", null)
@@ -500,6 +601,11 @@ namespace Smartclean.infrastructure.Migrations
             modelBuilder.Entity("Smartclean.Domain.Entities.AppUser", b =>
                 {
                     b.Navigation("Address");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.Company", b =>
+                {
+                    b.Navigation("Customers");
                 });
 
             modelBuilder.Entity("Smartclean.Domain.Entities.Product.Product", b =>
