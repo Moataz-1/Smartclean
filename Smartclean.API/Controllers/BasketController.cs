@@ -24,6 +24,12 @@ namespace Smartclean.API.Controllers
         {
         }
 
+        /// <summary>Get the current customer's basket</summary>
+        /// <remarks>
+        /// **English**: Loads the signed-in customer's basket. Product information and prices are refreshed from the catalog, deleted products are omitted, and a missing basket is returned as an empty basket.
+        ///
+        /// **Deutsch**: Lädt den Warenkorb des angemeldeten Kunden. Produktinformationen und Preise werden aus dem Katalog aktualisiert, gelöschte Produkte werden ausgelassen und ein fehlender Warenkorb wird als leerer Warenkorb zurückgegeben.
+        /// </remarks>
         [HttpGet("get-basket-item")]
         public async Task<IActionResult> Get()
         {
@@ -80,6 +86,12 @@ namespace Smartclean.API.Controllers
             });
         }
 
+        /// <summary>Replace the current customer's basket</summary>
+        /// <remarks>
+        /// **English**: Saves the complete desired list of product IDs and quantities, replacing the previous basket. Product prices and details are obtained from the catalog; do not send a separate basket ID. Send an empty list to save an empty basket.
+        ///
+        /// **Deutsch**: Speichert die vollständige gewünschte Liste aus Produkt-IDs und Mengen und ersetzt den bisherigen Warenkorb. Preise und Produktdetails stammen aus dem Katalog; keine separate Warenkorb-ID senden. Eine leere Liste speichert einen leeren Warenkorb.
+        /// </remarks>
         [HttpPost("update-basket")]
         public async Task<IActionResult> Update(UpdateBasketDTO dto)
         {
@@ -145,6 +157,12 @@ namespace Smartclean.API.Controllers
             return Ok(basket);
         }
 
+        /// <summary>Delete the entire basket</summary>
+        /// <remarks>
+        /// **English**: Removes the signed-in customer's entire stored basket, not just one product despite the route name. To remove an individual product, send the remaining items using update-basket.
+        ///
+        /// **Deutsch**: Entfernt den gesamten gespeicherten Warenkorb des angemeldeten Kunden, trotz des Routennamens nicht nur ein Produkt. Zum Entfernen eines einzelnen Produkts die verbleibenden Positionen über update-basket senden.
+        /// </remarks>
         [HttpDelete("delete-basket-item")]
         public async Task<IActionResult> Delete()
         {

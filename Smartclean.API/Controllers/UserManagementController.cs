@@ -23,6 +23,12 @@ namespace Smartclean.API.Controllers
         {
         }
 
+        /// <summary>List pending users</summary>
+        /// <remarks>
+        /// **English**: Returns the accounts awaiting approval that the current administrator is allowed to manage. Use this to populate the pending registration list.
+        ///
+        /// **Deutsch**: Liefert die noch nicht freigegebenen Konten, die der aktuelle Administrator verwalten darf. Zum Anzeigen der Liste offener Registrierungen verwenden.
+        /// </remarks>
         [HttpGet("pending-users")]
         public async Task<IActionResult> GetPendingUsers()
         {
@@ -46,6 +52,12 @@ namespace Smartclean.API.Controllers
             return Ok(users);
         }
 
+        /// <summary>Approve a registered account</summary>
+        /// <remarks>
+        /// **English**: Approves an existing registered user and assigns the selected role. Use after the user has confirmed the email address; userId is the account identifier, not a company membership ID.
+        ///
+        /// **Deutsch**: Gibt ein bereits registriertes Konto frei und weist die ausgewählte Rolle zu. Nach der E-Mail-Bestätigung verwenden; userId ist die Konto-ID und nicht die ID einer Unternehmenszuordnung.
+        /// </remarks>
         [HttpPost("approve/{userId}")]
         public async Task<IActionResult> ApproveUser(
             string userId,
@@ -112,6 +124,12 @@ namespace Smartclean.API.Controllers
             };
         }
 
+        /// <summary>Create and invite a user</summary>
+        /// <remarks>
+        /// **English**: Creates an account with the chosen role and queues an invitation email so the user can set a password. The returned invitation status indicates queuing, not confirmed email delivery.
+        ///
+        /// **Deutsch**: Erstellt ein Konto mit der ausgewählten Rolle und stellt eine Einladungs-E-Mail in die Versandwarteschlange, damit der Benutzer ein Passwort festlegen kann. Der Einladungsstatus zeigt die Einreihung an, nicht die bestätigte Zustellung.
+        /// </remarks>
         [HttpPost("create-user")]
         public async Task<IActionResult> CreateUser(
             CreateUserDTO dto)
@@ -168,6 +186,12 @@ namespace Smartclean.API.Controllers
                     "User creation failed"))
             };
         }
+        /// <summary>Resend a pending invitation</summary>
+        /// <remarks>
+        /// **English**: Queues another invitation email for an existing account that is still awaiting activation. Use the userId returned when creating the user. HTTP 202 means queued, not delivered; repeated requests may be rate limited.
+        ///
+        /// **Deutsch**: Stellt eine weitere Einladungs-E-Mail für ein vorhandenes Konto bereit, dessen Aktivierung noch aussteht. Die beim Erstellen zurückgegebene userId verwenden. HTTP 202 bedeutet Warteschlange, nicht Zustellung; Wiederholungen können begrenzt werden.
+        /// </remarks>
         [HttpPost("resend-invitation/{userId}")]
         public async Task<IActionResult> ResendInvitation(
                 string userId)
@@ -220,6 +244,12 @@ namespace Smartclean.API.Controllers
             };
         }
 
+        /// <summary>Delete a user account</summary>
+        /// <remarks>
+        /// **English**: Deletes the specified account when permitted. Use for an account that should be removed, not for unassigning a customer from a company or location. Protected accounts and users with blocking related data cannot be deleted.
+        ///
+        /// **Deutsch**: Löscht das angegebene Konto, sofern zulässig. Verwenden, wenn das Konto entfernt werden soll, nicht zum Aufheben einer Unternehmens- oder Standortzuordnung. Geschützte Konten und Konten mit blockierenden verknüpften Daten können nicht gelöscht werden.
+        /// </remarks>
         [Authorize(Roles = AppRoles.SuperAdmin)]
         [HttpDelete("delete-user/{userId}")]
         public async Task<IActionResult> DeleteUser(
@@ -282,6 +312,12 @@ namespace Smartclean.API.Controllers
                     "User deletion failed"))
             };
         }
+        /// <summary>Change a user's role</summary>
+        /// <remarks>
+        /// **English**: Changes the role of an existing activated user while keeping a single role per account. Use to correct or change the user's role; requesting the current role leaves it unchanged.
+        ///
+        /// **Deutsch**: Ändert die Rolle eines vorhandenen aktivierten Benutzers, wobei jedes Konto genau eine Rolle behält. Zum Korrigieren oder Ändern der Rolle verwenden; bei Angabe der aktuellen Rolle bleibt diese unverändert.
+        /// </remarks>
         [HttpPut("assign-role/{userId}")]
         public async Task<IActionResult> AssignRole(
     string userId,
