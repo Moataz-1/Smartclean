@@ -13,6 +13,11 @@ namespace Smartclean.infrastructure.Data.Config.CleanCheck
             builder.ToTable("CompanyCustomers", "cleancheck");
 
             builder.HasKey(x => x.Id);
+            builder.HasAlternateKey(x => new
+            {
+                x.CompanyId,
+                x.Id
+            });
 
             builder.Property(x => x.CustomerUserId)
                 .IsRequired();

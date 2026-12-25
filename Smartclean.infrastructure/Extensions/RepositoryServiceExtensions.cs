@@ -31,7 +31,9 @@ public static class RepositoryServiceExtensions
         services.AddScoped<ICompanyRepository, CompanyRepository>();
 
         services.AddScoped<ICompanyService, CompanyService>();
+        services.AddScoped<ICleaningLocationRepository, CleaningLocationRepository>();
+
+        services.AddScoped<ICleaningLocationService, CleaningLocationService>();
         return services;
     }
 }
-
