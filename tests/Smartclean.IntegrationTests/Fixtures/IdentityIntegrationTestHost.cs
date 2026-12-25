@@ -92,6 +92,7 @@ public abstract class PostgreSqlIntegrationTestBase : IAsyncLifetime
         services.AddScoped<AuthRepository>();
         services.AddScoped<UserManagementRepository>();
         services.AddScoped<ICompanyRepository, CompanyRepository>();
+        services.AddScoped<ICleaningLocationRepository, CleaningLocationRepository>();
         services.AddScoped<EmailJobProcessor>();
         services.AddScoped<IEmailJobProcessor>(provider =>
             provider.GetRequiredService<EmailJobProcessor>());

@@ -23,5 +23,8 @@
 
         public ICollection<CompanyCustomer> Customers { get; set; }
             = new List<CompanyCustomer>();
+
+        public ICollection<CleaningLocation> Locations { get; set; }
+            = new List<CleaningLocation>();
     }
 }

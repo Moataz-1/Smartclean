@@ -40,6 +40,34 @@ WHERE u.\"Email\" = 'performance@example.invalid';
 test "$(psql_test "$source_db" -c 'SELECT count(*) FROM cleancheck."Companies"')" = 1
 
 test "$(psql_test "$source_db" -c 'SELECT count(*) FROM cleancheck."CompanyCustomers"')" = 1
+psql_test "$source_db" -c "
+WITH inserted_location AS (
+    INSERT INTO cleancheck.\"CleaningLocations\"
+        (\"CompanyId\", \"Name\", \"Street\", \"HouseNumber\",
+         \"ZipCode\", \"City\", \"AreaInSquareMeters\",
+         \"IsActive\", \"CreatedAtUtc\")
+    SELECT
+        c.\"Id\", 'Backup Test Location', 'Test Street',
+        '20', '38518', 'Gifhorn', 150.50,
+        true, CURRENT_TIMESTAMP
+    FROM cleancheck.\"Companies\" c
+    WHERE c.\"Name\" = 'Backup Test Company'
+    RETURNING \"Id\", \"CompanyId\"
+)
+INSERT INTO cleancheck.\"CustomerLocationAccess\"
+    (\"CompanyId\", \"CompanyCustomerId\",
+     \"LocationId\", \"GrantedAtUtc\")
+SELECT
+    l.\"CompanyId\", cc.\"Id\",
+    l.\"Id\", CURRENT_TIMESTAMP
+FROM inserted_location l
+JOIN cleancheck.\"CompanyCustomers\" cc
+    ON cc.\"CompanyId\" = l.\"CompanyId\";
+"
+
+test "$(psql_test "$source_db" -c 'SELECT count(*) FROM cleancheck."CleaningLocations"')" = 1
+
+test "$(psql_test "$source_db" -c 'SELECT count(*) FROM cleancheck."CustomerLocationAccess"')" = 1
 
 echo "PASS: CleanCheck backup test data created."
 archive="$RUNNER_TEMP/smartclean-disposable.dump"
@@ -69,7 +97,7 @@ fk=$(psql_test "$restore_db" -c "SELECT count(*) FROM pg_constraint WHERE connam
 test "$fk" = 1
 echo "PASS: unique single-role index and restrictive category foreign key survived restore."
 
-for table in Companies CompanyCustomers; do
+for table in Companies CompanyCustomers CleaningLocations CustomerLocationAccess; do
   query="SELECT count(*) || ':' || md5(COALESCE(string_agg(to_jsonb(t)::text, '|' ORDER BY to_jsonb(t)::text), '')) FROM cleancheck.\"$table\" t"
 
   original=$(psql_test "$source_db" -c "$query")
@@ -95,3 +123,36 @@ AND indexdef LIKE 'CREATE UNIQUE INDEX%'
 test "$cleancheck_index" = 1
 
 echo "PASS: CleanCheck unique index survived restore."
+location_access_index=$(psql_test "$restore_db" -c "
+SELECT count(*)
+FROM pg_indexes
+WHERE schemaname = 'cleancheck'
+AND tablename = 'CustomerLocationAccess'
+AND indexname = 'IX_CustomerLocationAccess_CompanyCustomerId_LocationId'
+AND indexdef LIKE 'CREATE UNIQUE INDEX%'
+")
+
+test "$location_access_index" = 1
+
+location_access_fks=$(psql_test "$restore_db" -c "
+SELECT count(*)
+FROM pg_constraint
+WHERE conrelid = 'cleancheck.\"CustomerLocationAccess\"'::regclass
+AND contype = 'f'
+AND cardinality(conkey) = 2
+AND (
+    (
+        confrelid = 'cleancheck.\"CompanyCustomers\"'::regclass
+        AND confdeltype = 'c'
+    )
+    OR
+    (
+        confrelid = 'cleancheck.\"CleaningLocations\"'::regclass
+        AND confdeltype = 'r'
+    )
+)
+")
+
+test "$location_access_fks" = 2
+
+echo "PASS: CleanCheck location unique index and composite foreign keys survived restore."

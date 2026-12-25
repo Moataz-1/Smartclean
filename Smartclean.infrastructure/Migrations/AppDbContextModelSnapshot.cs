@@ -265,6 +265,64 @@ namespace Smartclean.infrastructure.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CleaningLocation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal?>("AreaInSquareMeters")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<string>("City")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("HouseNumber")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Street")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ZipCode")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "Name", "Id");
+
+                    b.HasIndex("CompanyId", "IsActive", "Name", "Id");
+
+                    b.ToTable("CleaningLocations", "cleancheck", t =>
+                        {
+                            t.HasCheckConstraint("CK_CleaningLocations_AreaInSquareMeters_Positive", "\"AreaInSquareMeters\" IS NULL OR \"AreaInSquareMeters\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.Company", b =>
                 {
                     b.Property<int>("Id")
@@ -345,6 +403,38 @@ namespace Smartclean.infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("CompanyCustomers", "cleancheck");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CustomerLocationAccess", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CompanyCustomerId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("GrantedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("LocationId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyCustomerId", "LocationId")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "CompanyCustomerId");
+
+                    b.HasIndex("CompanyId", "LocationId");
+
+                    b.ToTable("CustomerLocationAccess", "cleancheck");
                 });
 
             modelBuilder.Entity("Smartclean.Domain.Entities.EmailJob", b =>
@@ -559,6 +649,17 @@ namespace Smartclean.infrastructure.Migrations
                     b.Navigation("AppUser");
                 });
 
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CleaningLocation", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.Company", "Company")
+                        .WithMany("Locations")
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Company");
+                });
+
             modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CompanyCustomer", b =>
                 {
                     b.HasOne("Smartclean.Domain.Entities.CleanCheck.Company", "Company")
@@ -576,6 +677,27 @@ namespace Smartclean.infrastructure.Migrations
                     b.Navigation("Company");
 
                     b.Navigation("CustomerUser");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CustomerLocationAccess", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.CompanyCustomer", "CompanyCustomer")
+                        .WithMany("LocationAccesses")
+                        .HasForeignKey("CompanyId", "CompanyCustomerId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.CleaningLocation", "Location")
+                        .WithMany("CustomerAccesses")
+                        .HasForeignKey("CompanyId", "LocationId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CompanyCustomer");
+
+                    b.Navigation("Location");
                 });
 
             modelBuilder.Entity("Smartclean.Domain.Entities.Product.Photo", b =>
@@ -603,9 +725,21 @@ namespace Smartclean.infrastructure.Migrations
                     b.Navigation("Address");
                 });
 
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CleaningLocation", b =>
+                {
+                    b.Navigation("CustomerAccesses");
+                });
+
             modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.Company", b =>
                 {
                     b.Navigation("Customers");
+
+                    b.Navigation("Locations");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CompanyCustomer", b =>
+                {
+                    b.Navigation("LocationAccesses");
                 });
 
             modelBuilder.Entity("Smartclean.Domain.Entities.Product.Product", b =>
