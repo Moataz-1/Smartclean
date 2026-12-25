@@ -24,6 +24,12 @@ namespace Smartclean.API.Controllers
             _imageManagementService = imageManagementService;
         }
 
+        /// <summary>List products</summary>
+        /// <remarks>
+        /// **English**: Returns a paginated product catalog based on the provided filters, search and sorting options. Use for product lists and catalog browsing.
+        ///
+        /// **Deutsch**: Liefert einen paginierten Produktkatalog entsprechend den angegebenen Filtern, Such- und Sortieroptionen. Für Produktlisten und das Durchsuchen des Katalogs verwenden.
+        /// </remarks>
         [HttpGet("get-all")]
         public async Task<IActionResult> GetAll(
     [FromQuery] ProductParams productParams)
@@ -41,6 +47,12 @@ namespace Smartclean.API.Controllers
                 products));
         }
 
+        /// <summary>Get a product</summary>
+        /// <remarks>
+        /// **English**: Returns details of the product identified by id, including its category and images. Use for the product detail or edit page.
+        ///
+        /// **Deutsch**: Liefert die Details des Produkts mit der angegebenen id, einschließlich Kategorie und Bildern. Für die Produktdetail- oder Bearbeitungsseite verwenden.
+        /// </remarks>
         [HttpGet("get-by-id/{id}")]
         public async Task<IActionResult> GetById(int id)
         {
@@ -56,6 +68,12 @@ namespace Smartclean.API.Controllers
 
         }
 
+        /// <summary>Create a product</summary>
+        /// <remarks>
+        /// **English**: Creates a product in an existing category. Submit the product information and optional images as multipart/form-data; the Location header identifies the created resource.
+        ///
+        /// **Deutsch**: Erstellt ein Produkt in einer vorhandenen Kategorie. Produktdaten und optionale Bilder als multipart/form-data senden; der Location-Header verweist auf die erstellte Ressource.
+        /// </remarks>
         [Authorize(Roles = AppRoles.SuperAdmin + "," + AppRoles.Admin)]
         [HttpPost("add-product")]
         [RequestSizeLimit(ImageUploadLimits.MaxRequestBytes)]
@@ -84,6 +102,12 @@ namespace Smartclean.API.Controllers
                 new ResponseAPI(201, "Product created successfully"));
         }
 
+        /// <summary>Update a product</summary>
+        /// <remarks>
+        /// **English**: Updates the product specified by the ID in the multipart/form-data request. If no new images are uploaded, existing images remain; uploaded images replace the existing set.
+        ///
+        /// **Deutsch**: Aktualisiert das Produkt anhand der ID im multipart/form-data-Anfragekörper. Werden keine neuen Bilder hochgeladen, bleiben die vorhandenen Bilder erhalten; hochgeladene Bilder ersetzen den bisherigen Bildbestand.
+        /// </remarks>
         [Authorize(Roles = AppRoles.SuperAdmin + "," + AppRoles.Admin)]
         [HttpPut("update-product")]
         [RequestSizeLimit(ImageUploadLimits.MaxRequestBytes)]
@@ -115,6 +139,12 @@ namespace Smartclean.API.Controllers
             };
         }
 
+        /// <summary>Delete a product</summary>
+        /// <remarks>
+        /// **English**: Deletes the product identified by id and its image records. Remaining unused image files are cleaned up separately; the product will no longer appear in the catalog or refreshed baskets.
+        ///
+        /// **Deutsch**: Löscht das Produkt mit der angegebenen id und seine Bilddatensätze. Nicht mehr verwendete Bilddateien werden separat bereinigt; das Produkt erscheint anschließend weder im Katalog noch in aktualisierten Warenkörben.
+        /// </remarks>
         [Authorize(Roles = AppRoles.SuperAdmin + "," + AppRoles.Admin)]
         [HttpDelete("delete-product/{id}")]
         public async Task<IActionResult> Delete(int id)

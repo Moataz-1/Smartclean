@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.OpenApi.Models;
 using Smartclean.API.BackgroundServices;
 using Smartclean.API.Filters;
 using Smartclean.API.HealthChecks;
@@ -89,11 +90,7 @@ public static class ServiceCollectionExtensions
             return new PhysicalFileProvider(
                 Path.GetFullPath(webRootPath));
         });
-        services.AddEndpointsApiExplorer();
-        services.AddSwaggerGen(options =>
-        {
-            options.OperationFilter<CsrfOperationFilter>();
-        });
+        services.AddSmartcleanSwagger();
         services.AddAutoMapper(_ => { }, AppDomain.CurrentDomain.GetAssemblies());
         services.AddSmartcleanRateLimiting();
         services.AddSmartcleanObservability(configuration);
@@ -111,5 +108,31 @@ public static class ServiceCollectionExtensions
         timeout: TimeSpan.FromSeconds(5));
         return services;
     }
-}
+    public static IServiceCollection AddSmartcleanSwagger(
+        this IServiceCollection services)
+    {
+        services.AddEndpointsApiExplorer();
+        services.AddSwaggerGen(options =>
+        {
+            options.SwaggerDoc("v1", new OpenApiInfo
+            {
+                Title = "Smartclean API",
+                Version = "v1",
+                Description =
+                    "**English**: Each operation explains its purpose and when to use it. " +
+                    "For monitoring, GET /health/live checks whether the API is running; " +
+                    "GET /health/ready checks PostgreSQL and Redis readiness.\n\n" +
+                    "**Deutsch**: Jede Operation erklärt ihren Zweck und wann sie verwendet wird. " +
+                    "Zur Überwachung prüft GET /health/live, ob die API läuft; " +
+                    "GET /health/ready prüft die Betriebsbereitschaft von PostgreSQL und Redis."
+            });
 
+            options.IncludeXmlComments(
+                Path.Combine(AppContext.BaseDirectory, "Smartclean.API.xml"));
+
+            options.OperationFilter<CsrfOperationFilter>();
+        });
+
+        return services;
+    }
+}
