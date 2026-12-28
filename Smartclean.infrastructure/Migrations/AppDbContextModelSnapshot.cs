@@ -405,6 +405,194 @@ namespace Smartclean.infrastructure.Migrations
                     b.ToTable("CompanyCustomers", "cleancheck");
                 });
 
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.Contract", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ContractNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContractNumber")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "Status", "StartDate", "Id");
+
+                    b.ToTable("Contracts", "cleancheck", t =>
+                        {
+                            t.HasCheckConstraint("CK_Contracts_DateRange", "\"EndDate\" IS NULL OR \"EndDate\" >= \"StartDate\"");
+
+                            t.HasCheckConstraint("CK_Contracts_Status", "\"Status\" IN (0, 1, 2, 3)");
+                        });
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.ContractLocation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("AgreedMonthlyRevenue")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ContractId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("LocationId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "ContractId");
+
+                    b.HasIndex("CompanyId", "LocationId");
+
+                    b.HasIndex("ContractId", "LocationId")
+                        .IsUnique();
+
+                    b.ToTable("ContractLocations", "cleancheck", t =>
+                        {
+                            t.HasCheckConstraint("CK_ContractLocations_DateRange", "\"EndDate\" IS NULL OR \"EndDate\" >= \"StartDate\"");
+
+                            t.HasCheckConstraint("CK_ContractLocations_Revenue", "\"AgreedMonthlyRevenue\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.ContractLocationMonth", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ContractId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ContractLocationId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ContractMonthId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("EmployeeCosts")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<decimal>("EmployerCosts")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<decimal>("MaterialCosts")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<decimal>("OtherAllocatedCosts")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<decimal>("RevenueNet")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<decimal>("TransportCosts")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContractId", "ContractLocationId");
+
+                    b.HasIndex("ContractId", "ContractMonthId");
+
+                    b.HasIndex("ContractMonthId", "ContractLocationId")
+                        .IsUnique();
+
+                    b.ToTable("ContractLocationMonths", "cleancheck", t =>
+                        {
+                            t.HasCheckConstraint("CK_ContractLocationMonths_NonNegativeAmounts", "\"RevenueNet\" >= 0\r\nAND \"EmployeeCosts\" >= 0\r\nAND \"EmployerCosts\" >= 0\r\nAND \"MaterialCosts\" >= 0\r\nAND \"TransportCosts\" >= 0\r\nAND \"OtherAllocatedCosts\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.ContractMonth", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ClosedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("ContractId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("Month")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClosedByUserId");
+
+                    b.HasIndex("ContractId", "Month")
+                        .IsUnique();
+
+                    b.ToTable("ContractMonths", "cleancheck", t =>
+                        {
+                            t.HasCheckConstraint("CK_ContractMonths_ClosingState", "(\r\n    \"Status\" = 0\r\n    AND \"ClosedAtUtc\" IS NULL\r\n    AND \"ClosedByUserId\" IS NULL\r\n)\r\nOR\r\n(\r\n    \"Status\" = 1\r\n    AND \"ClosedAtUtc\" IS NOT NULL\r\n)");
+
+                            t.HasCheckConstraint("CK_ContractMonths_FirstDayOfMonth", "EXTRACT(DAY FROM \"Month\") = 1");
+
+                            t.HasCheckConstraint("CK_ContractMonths_Status", "\"Status\" IN (0, 1)");
+                        });
+                });
+
             modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CustomerLocationAccess", b =>
                 {
                     b.Property<int>("Id")
@@ -679,6 +867,77 @@ namespace Smartclean.infrastructure.Migrations
                     b.Navigation("CustomerUser");
                 });
 
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.Contract", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Company");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.ContractLocation", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.Contract", "Contract")
+                        .WithMany("ContractLocations")
+                        .HasForeignKey("CompanyId", "ContractId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.CleaningLocation", "Location")
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "LocationId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Contract");
+
+                    b.Navigation("Location");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.ContractLocationMonth", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.ContractLocation", "ContractLocation")
+                        .WithMany("MonthlyFinances")
+                        .HasForeignKey("ContractId", "ContractLocationId")
+                        .HasPrincipalKey("ContractId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.ContractMonth", "ContractMonth")
+                        .WithMany("LocationMonths")
+                        .HasForeignKey("ContractId", "ContractMonthId")
+                        .HasPrincipalKey("ContractId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ContractLocation");
+
+                    b.Navigation("ContractMonth");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.ContractMonth", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.AppUser", "ClosedByUser")
+                        .WithMany()
+                        .HasForeignKey("ClosedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.Contract", "Contract")
+                        .WithMany("Months")
+                        .HasForeignKey("ContractId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ClosedByUser");
+
+                    b.Navigation("Contract");
+                });
+
             modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CustomerLocationAccess", b =>
                 {
                     b.HasOne("Smartclean.Domain.Entities.CleanCheck.CompanyCustomer", "CompanyCustomer")
@@ -740,6 +999,23 @@ namespace Smartclean.infrastructure.Migrations
             modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CompanyCustomer", b =>
                 {
                     b.Navigation("LocationAccesses");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.Contract", b =>
+                {
+                    b.Navigation("ContractLocations");
+
+                    b.Navigation("Months");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.ContractLocation", b =>
+                {
+                    b.Navigation("MonthlyFinances");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.ContractMonth", b =>
+                {
+                    b.Navigation("LocationMonths");
                 });
 
             modelBuilder.Entity("Smartclean.Domain.Entities.Product.Product", b =>

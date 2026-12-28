@@ -25,6 +25,13 @@ namespace Smartclean.infrastructure.Data
         public DbSet<CompanyCustomer> CompanyCustomers { get; set; }
         public DbSet<CleaningLocation> CleaningLocations { get; set; }
         public DbSet<CustomerLocationAccess> CustomerLocationAccesses { get; set; }
+        public DbSet<Contract> Contracts { get; set; }
+
+        public DbSet<ContractLocation> ContractLocations { get; set; }
+
+        public DbSet<ContractMonth> ContractMonths { get; set; }
+
+        public DbSet<ContractLocationMonth> ContractLocationMonths { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
