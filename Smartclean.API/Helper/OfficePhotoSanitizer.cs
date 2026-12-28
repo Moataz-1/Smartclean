@@ -34,7 +34,7 @@ public static class OfficePhotoSanitizer
             using (var canvas = new SKCanvas(cleaned))
             {
                 canvas.Clear(SKColors.White);
-                canvas.DrawBitmap(decoded, new SKRect(0, 0, width, height));
+                canvas.DrawBitmap(decoded, new SKRect(0, 0, width, height), new SKSamplingOptions(SKFilterMode.Linear));
                 canvas.Flush();
             }
             using var image = SKImage.FromBitmap(cleaned);
