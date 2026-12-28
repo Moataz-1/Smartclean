@@ -479,6 +479,7 @@ def run(browser):
             try:
                 empty, _ = visitor.call("Anonyme öffentliche Seite zunächst leer", "GET", reviews, 200)
                 assert empty["totalCount"] == 0
+                visitor.csrf = visitor.call("Anonymer CSRF-Anfragetoken", "GET", ACCOUNT + "/csrf-token", 200)[0]["csrfToken"]
                 visitor.call("Besucher darf keine Bewertung abgeben", "POST", evaluations, 401, params=pc, body=week)
                 visitor.call("Ein gemeinsamer QR-Code", "GET", reviews + "/qr", 200)
                 due, _ = customer.call("Monatsbewertung je Vertragsstandort fällig", "GET", schedule, 200,
