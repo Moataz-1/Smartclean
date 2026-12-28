@@ -349,8 +349,18 @@ namespace Smartclean.infrastructure.Repositories.CleanCheck
         private static PostgresException? GetPostgresException(
             Exception exception)
         {
-            return exception as PostgresException
-                ?? exception.InnerException as PostgresException;
+            // EF Core's execution strategy may wrap DbUpdateException in
+            // InvalidOperationException. Inspect the complete inner chain.
+            for (Exception? current = exception; current is not null;
+                 current = current.InnerException)
+            {
+                if (current is PostgresException postgresException)
+                {
+                    return postgresException;
+                }
+            }
+
+            return null;
         }
 
         private static bool IsContractNumberConflict(
