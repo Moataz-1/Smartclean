@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [quality, http, telemetry, database, reliability, storage]
+        scenario: [quality, http, telemetry, database, reliability, storage, swagger]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -141,8 +141,31 @@ jobs:
             exit 0
           fi
           dotnet build Smartclean.API/Smartclean.API.csproj --configuration Release
-          if [[ "$SCENARIO" == http || "$SCENARIO" == storage ]]; then export SMARTCLEAN_SEED_HTTP_CASES=true; fi
+          if [[ "$SCENARIO" == http || "$SCENARIO" == storage || "$SCENARIO" == swagger ]]; then export SMARTCLEAN_SEED_HTTP_CASES=true; fi
           dotnet run --project tests/performance/Seed/Smartclean.PerformanceSeed.csproj --configuration Release
+          if [[ "$SCENARIO" == swagger ]]; then
+            export ASPNETCORE_ENVIRONMENT=Development
+            export DOTNET_ENVIRONMENT=Development
+            dotnet run --project Smartclean.API/Smartclean.API.csproj --configuration Release --no-build --no-launch-profile > "$RUNNER_TEMP/smartclean-ci-api.log" 2>&1 &
+            api_pid=$!
+            ready=false
+            for i in {1..40}; do
+              if [[ "$(curl --fail --silent https://localhost:7252/health/ready || true)" == Healthy ]]; then ready=true; break; fi
+              if ! kill -0 "$api_pid" 2>/dev/null; then break; fi
+              sleep 2
+            done
+            if [[ "$ready" != true ]]; then echo "Swagger API failed readiness."; tail -n 40 "$RUNNER_TEMP/smartclean-ci-api.log"; exit 1; fi
+            curl --fail --silent https://localhost:7252/swagger/v1/swagger.json -o "$RUNNER_TEMP/actual-swagger.json"
+            python3 -m venv "$RUNNER_TEMP/swagger-venv"
+            "$RUNNER_TEMP/swagger-venv/bin/python" -m pip install --disable-pip-version-check playwright==1.56.0
+            if command -v google-chrome >/dev/null; then
+              export SMARTCLEAN_SWAGGER_BROWSER_CHANNEL=chrome
+            else
+              "$RUNNER_TEMP/swagger-venv/bin/python" -m playwright install chromium
+            fi
+            "$RUNNER_TEMP/swagger-venv/bin/python" tests/swagger/contract_browser.py "$RUNNER_TEMP/smartclean-ci-results" | tee "$RUNNER_TEMP/smartclean-ci-results/swagger-manual.txt"
+            exit 0
+          fi
           if [[ "$SCENARIO" == storage ]]; then
             export ASPNETCORE_WEBROOT="$RUNNER_TEMP/storage-root"
             mkdir -p "$ASPNETCORE_WEBROOT"
