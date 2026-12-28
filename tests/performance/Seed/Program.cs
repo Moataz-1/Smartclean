@@ -48,6 +48,8 @@ if (await db.Users.AnyAsync() || await db.Products.CountAsync() != 1)
 var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
 var customer = new AppUser
 {
+    // Stable identifiers are only for disposable acceptance fixtures.
+    Id = "07b856e5-5fcd-4deb-96a2-63e5d0d74310",
     UserName = "performance-customer",
     Email = email,
     Name = "Performance Customer",

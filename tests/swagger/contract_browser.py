@@ -5,6 +5,8 @@ import pathlib
 import re
 import sys
 from urllib.parse import urlsplit
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -318,6 +320,151 @@ def run(browser):
                         params=dict(assignment_params, assignmentId=aid), body={"endDate": "2027-01-15"})
         finally:
             worker.close()
+
+        # CC-06–08: real workflow on two new sites of the same company,
+        # using today's German calendar date and disposable test identities.
+        today = datetime.now(ZoneInfo("Europe/Berlin")).date()
+        tomorrow = today + timedelta(days=1)
+        yesterday = today - timedelta(days=1)
+        _, h = admin.call("CC08 Standort C erstellen", "POST", LOCATIONS, 201, params=ca,
+                          body=dict(address, name="Swagger Reinigung C"))
+        lc = created_id(h)
+        _, h = admin.call("CC08 Standort D erstellen", "POST", LOCATIONS, 201, params=ca,
+                          body=dict(address, name="Swagger Reinigung D"))
+        ld = created_id(h)
+        pc, pd = dict(ca, locationId=lc), dict(ca, locationId=ld)
+        customer_id = "07b856e5-5fcd-4deb-96a2-63e5d0d74310"
+        admin.call("Kunde dem Unternehmen zuordnen", "POST", COMPANIES + "/{id}/customers", 200,
+                   params={"id": a}, body={"customerUserId": customer_id})
+        members, _ = admin.call("Kundenzuordnung abrufen", "GET", COMPANIES + "/{id}/customers", 200,
+                                params={"id": a})
+        member = next(x["id"] for x in members["data"] if x["customerUserId"] == customer_id)
+        for site in (pc, pd):
+            admin.call("Kunde erhält Standortzugriff", "POST", LOCATIONS + "/{locationId}/customers", 200,
+                       params=site, body={"companyCustomerId": member})
+        contract_body = {"contractNumber": "SWAGGER-CC08-A", "startDate": yesterday.isoformat()}
+        contract_new, _ = admin.call("Aktiven Reinigungsvertrag vorbereiten", "POST", CONTRACTS, 201,
+                                     params=ca, body=contract_body)
+        cc = dict(ca, contractId=contract_new["id"])
+        for location in (lc, ld):
+            admin.call("Vertragsstandort hinzufügen", "POST", CONTRACTS + "/{contractId}/locations", 201,
+                       params=cc, body={"locationId": location, "agreedMonthlyRevenue": 500.00,
+                                        "startDate": yesterday.isoformat()})
+        admin.call("Reinigungsvertrag aktivieren", "PUT", CONTRACTS + "/{contractId}/status", 200,
+                   params=cc, body={"status": 1})
+        for worker_id in (employee, second):
+            admin.call("Mitarbeiter für heutigen Standort einteilen", "POST", assignments, 201,
+                       params=pc, body={"employeeUserId": worker_id, "assignmentType": 0, "startDate": today.isoformat()})
+        admin.call("Mitarbeiter für morgigen Standort einteilen", "POST", assignments, 201,
+                   params=pd, body={"employeeUserId": employee, "assignmentType": 1, "startDate": tomorrow.isoformat()})
+
+        scoped = "/api/cleancheck/companies/{companyId}/locations/{locationId}"
+        mine = "/api/cleancheck/me/locations"
+        plans = scoped + "/plans"
+        daily = scoped + "/daily-checklist"
+        runs = scoped + "/executions"
+        approve = plans + "/{planId}/approve"
+        plan_data = {"workdays": [1, 2, 3, 4, 5, 6, 7], "items": [
+            {"area": "Büro", "description": "Boden wischen", "frequency": 0},
+            {"area": "Küche", "description": "Fläche reinigen", "frequency": 0}]}
+        customer, worker, worker2, outsider = (Swagger(browser) for _ in range(4))
+        try:
+            customer.login(EMAIL)
+            outsider.login("http-second@example.invalid")
+            worker.login("cc05-employee@example.invalid")
+            worker2.login("cc05-second-employee@example.invalid")
+            page, _ = customer.call("Kunde sieht zwei eigene Standorte", "GET", mine, 200,
+                                    capture="06-eigene-standorte.png")
+            assert page["totalCount"] == 2 and {x["locationId"] for x in page["data"]} == {lc, ld}
+            customer.call("Nicht freigegebener Standort desselben Unternehmens", "GET", scoped, 404,
+                          params=assignment_params)
+            outsider.call("Fremder Kunde sieht keinen Standort", "GET", scoped, 404, params=pc)
+            workers, _ = customer.call("Kunde sieht beide zugeordneten Mitarbeiter", "GET", scoped + "/employees", 200,
+                                       params=pc)
+            assert workers["totalCount"] == 2 and all("email" not in x and "employeeUserId" not in x for x in workers["data"])
+            worker.call("Morgenstandort heute nicht zugänglich", "GET", scoped, 404, params=pd)
+            worker.call("Morgenstandort in Vorschau", "GET", scoped, 200, params=pd, query={"onDate": tomorrow.isoformat()})
+            worker.call("Morgenstandort nicht heute starten", "POST", runs, 404, params=pd)
+            worker.call("Ohne genehmigte Checkliste kein Start", "POST", runs, 409, params=pc)
+            outsider.call("Fremder Kunde darf keinen Plan anlegen", "POST", plans, 404, params=pc, body=plan_data)
+            worker.call("Mitarbeiter darf keinen Plan anlegen", "POST", plans, 403, params=pc, body=plan_data)
+            customer.call("Ungültige Arbeitstage ablehnen", "POST", plans, 400, params=pc, body=dict(plan_data, workdays=[1, 1]))
+            draft, h = customer.call("Kunde erstellt Reinigungsplan", "POST", plans, 201, params=pc, body=plan_data)
+            planid = draft["id"]
+            assert created_id(h) == planid and draft["version"] == 1 and draft["effectiveFrom"] is None
+            plan_params = dict(pc, planId=planid)
+            customer.call("Kunde darf Entwurf nicht genehmigen", "PUT", approve, 403,
+                          params=plan_params, body={"revision": draft["revision"], "effectiveFrom": today.isoformat()})
+            worker.call("Entwurf darf noch nicht ausgeführt werden", "POST", runs, 409, params=pc)
+            changed, _ = admin.call("Entwurf bearbeiten", "PUT", plans + "/{planId}", 200, params=plan_params,
+                                    body=dict(plan_data, revision=draft["revision"]))
+            assert changed["revision"] == draft["revision"] + 1
+            customer.call("Veraltete Revision ablehnen", "PUT", plans + "/{planId}", 409, params=plan_params,
+                          body=dict(plan_data, revision=draft["revision"]))
+            accepted, _ = admin.call("Checkliste genehmigen", "PUT", approve, 200, params=plan_params,
+                                     body={"revision": changed["revision"], "effectiveFrom": today.isoformat()})
+            assert accepted["effectiveFrom"] == today.isoformat()
+            customer.call("Genehmigten Plan nicht ändern", "PUT", plans + "/{planId}", 409, params=plan_params,
+                          body=dict(plan_data, revision=accepted["revision"]))
+            customer.call("Planübersicht des Standorts", "GET", plans, 200, params=pc)
+            customer.call("Genehmigte Checkliste anzeigen", "GET", plans + "/{planId}", 200, params=plan_params,
+                          capture="07-reinigungsplan.png")
+            preview, _ = worker.call("Fällige Tagesaufgaben vor Start", "GET", daily, 200, params=pc)
+            assert preview["executionId"] is None and preview["canStart"] and len(preview["items"]) == 2
+            customer.call("Kunde darf Reinigung nicht starten", "POST", runs, 403, params=pc)
+            first, _ = worker.call("Erster Mitarbeiter startet", "POST", runs, 201, params=pc)
+            eid = first["executionId"]
+            assert len(first["participants"]) == 1
+            repeat, _ = worker.call("Wiederholter Start erzeugt keinen weiteren Datensatz", "POST", runs, 200, params=pc)
+            assert repeat["executionId"] == eid and len(repeat["participants"]) == 1
+            second_run, _ = worker2.call("Zweiter Mitarbeiter tritt bei", "POST", runs, 200, params=pc)
+            assert second_run["executionId"] == eid and len(second_run["participants"]) == 2
+            ep = dict(pc, executionId=eid)
+            signature = runs + "/{executionId}/signature"
+            checks = runs + "/{executionId}/checks/{checkId}"
+            worker.call("Unvollständige Reinigung nicht bestätigen", "PUT", signature, 409,
+                        params=ep, body={"confirmed": True})
+            cid1, cid2 = (item["checkId"] for item in first["items"])
+            worker.call("Erster Mitarbeiter erledigt Aufgabe", "PUT", checks, 200,
+                        params=dict(ep, checkId=cid1), body={"isDone": True})
+            worker2.call("Fremde Bestätigung nicht entfernen", "PUT", checks, 409,
+                         params=dict(ep, checkId=cid1), body={"isDone": False})
+            worker2.call("Zweiter Mitarbeiter erledigt Aufgabe", "PUT", checks, 200,
+                         params=dict(ep, checkId=cid2), body={"isDone": True})
+            signed, _ = worker.call("Erster Mitarbeiter unterschreibt", "PUT", signature, 200,
+                                    params=ep, body={"confirmed": True})
+            assert signed["completedAtUtc"] is None
+            final, _ = worker2.call("Zweiter Mitarbeiter unterschreibt", "PUT", signature, 200,
+                                    params=ep, body={"confirmed": True})
+            assert final["completedAtUtc"] and final["completedOnTime"] is None
+            assert all(p["signedAtUtc"] for p in final["participants"])
+            assert len({x["checkedByParticipantId"] for x in final["items"]}) == 2
+            customer.call("Reinigung nach Abschluss nicht ändern", "PUT", checks, 403,
+                          params=dict(ep, checkId=cid1), body={"isDone": False})
+            worker.call("Abgeschlossene Reinigung unveränderlich", "PUT", checks, 409,
+                        params=dict(ep, checkId=cid1), body={"isDone": False})
+            visible, _ = customer.call("Kunde sieht abgeschlossene Reinigung", "GET", daily, 200,
+                                       params=pc, capture="08-abgeschlossene-reinigung.png")
+            assert visible["executionId"] == eid and visible["completedAtUtc"] == final["completedAtUtc"]
+            outsider.call("Fremde Reinigung bleibt verborgen", "GET", daily, 404, params=pc)
+            change, _ = customer.call("Änderungsanfrage als neue Version", "POST", plans, 201, params=pc,
+                                      body=dict(plan_data, basedOnPlanId=planid))
+            assert change["version"] == 2
+            admin.call("Neue Version gilt ab morgen", "PUT", approve, 200, params=dict(pc, planId=change["id"]),
+                       body={"revision": change["revision"], "effectiveFrom": tomorrow.isoformat()})
+            history, _ = customer.call("Historie behält ursprüngliche Planversion", "GET", daily, 200, params=pc)
+            assert history["planId"] == planid and history["executionId"] == eid
+            upcoming, _ = worker.call("Neue Version in Vorschau", "GET", daily, 200, params=pc,
+                                      query={"onDate": tomorrow.isoformat()})
+            assert upcoming["planId"] == change["id"] and upcoming["executionId"] is None and not upcoming["canStart"]
+            admin.call("Standortzugriff entziehen", "DELETE", LOCATIONS + "/{locationId}/customers/{companyCustomerId}",
+                       200, params=dict(pc, companyCustomerId=member))
+            customer.call("Entzogener Zugriff wirkt sofort", "GET", daily, 404, params=pc)
+            page, _ = customer.call("Zweiter Standort bleibt zugänglich", "GET", mine, 200)
+            assert page["totalCount"] == 1 and page["data"][0]["locationId"] == ld
+        finally:
+            for session in (customer, worker, worker2, outsider):
+                session.close()
 
     finally:
         admin.close()

@@ -114,7 +114,7 @@ jobs:
               if failed or passed != total:
                   raise SystemExit("Tests failed or were skipped")
               summaries.append((total, passed))
-          if len(summaries) != 2 or sum(x[0] for x in summaries) < 194 or min(x[0] for x in summaries) < 62 or max(x[0] for x in summaries) < 132:
+          if len(summaries) != 2 or sum(x[0] for x in summaries) < 206 or min(x[0] for x in summaries) < 66 or max(x[0] for x in summaries) < 140:
               raise SystemExit("Regression suite missing tests")
           print(f"PASS: {sum(x[1] for x in summaries)} tests in {len(summaries)} test projects")
           PY

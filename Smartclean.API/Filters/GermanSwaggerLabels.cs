@@ -16,6 +16,9 @@ public sealed class GermanSwaggerLabels : IOperationFilter, ISchemaFilter
         "Companies" => "Unternehmen",
         "Contracts" => "Verträge",
         "EmployeeAssignments" => "Mitarbeiterzuordnungen",
+        "CleanCheckAccess" => "Standortzugriff",
+        "CleaningPlans" => "Reinigungspläne",
+        "CleaningExecutions" => "Reinigungsdurchführung",
         "Email" => "E-Mails",
         "Error" => "Fehlermeldungen",
         "Products" => "Produkte",
@@ -30,6 +33,23 @@ public sealed class GermanSwaggerLabels : IOperationFilter, ISchemaFilter
             ["userId"] = "Kennung des Benutzerkontos (GUID).",
             ["employeeUserId"] = "Kennung des Mitarbeiterkontos (GUID).",
             ["employeeName"] = "Name des Mitarbeiters.",
+            ["planId"] = "Numerische Kennung des Reinigungsplans.",
+            ["basedOnPlanId"] = "Kennung der zuletzt genehmigten Version für eine Änderungsanfrage.",
+            ["revision"] = "Aktuelle Revision des Entwurfs zum Schutz vor gleichzeitigen Änderungen.",
+            ["version"] = "Fortlaufende Version des Reinigungsplans.",
+            ["workdays"] = "Arbeitstage: 1 = Montag bis 7 = Sonntag.",
+            ["deadline"] = "Optionale vereinbarte Endzeit in deutscher Ortszeit.",
+            ["effectiveFrom"] = "Gültigkeitsbeginn der genehmigten Version einschließlich.",
+            ["frequency"] = "0 = täglich, 1 = wöchentlich, 2 = monatlich.",
+            ["day"] = "Wochentag (1–7) oder Monatstag (1–28); täglich leer.",
+            ["area"] = "Reinigungsbereich, beispielsweise Büroräume.",
+            ["workDate"] = "Kalendertag der Reinigung in deutscher Ortszeit.",
+            ["executionId"] = "Kennung der tatsächlichen Reinigung.",
+            ["checkId"] = "Kennung der Aufgabe in der begonnenen Reinigung.",
+            ["planItemId"] = "Kennung der Aufgabe in der genehmigten Version.",
+            ["isDone"] = "Aufgabe erledigt (true) oder eigene Bestätigung zurücknehmen (false).",
+            ["confirmed"] = "Persönliche Bestätigung der Reinigung (true).",
+            ["completedOnTime"] = "Pünktlich abgeschlossen; ohne Endzeit leer.",
             ["assignmentId"] = "Numerische Kennung der Mitarbeiterzuordnung.",
             ["assignmentType"] = "0 = Stammkraft, 1 = Vertretung.",
             ["onDate"] = "Stichtag der Zuordnung, einschließlich Start- und Enddatum.",
@@ -152,6 +172,15 @@ public sealed class GermanSwaggerLabels : IOperationFilter, ISchemaFilter
             ["EmployeeAssignmentCreateDTO"] = "Neue Mitarbeiterzuordnung",
             ["EndEmployeeAssignmentDTO"] = "Mitarbeiterzuordnung beenden",
             ["EmployeeAssignmentType"] = "Zuordnungsart",
+            ["CleaningPlanWriteDTO"] = "Reinigungsplan bearbeiten",
+            ["CleaningPlanItemWriteDTO"] = "Reinigungsaufgabe",
+            ["CleaningPlanApprovalDTO"] = "Reinigungsplan genehmigen",
+            ["CleaningFrequency"] = "Reinigungsintervall",
+            ["CleaningCheckWriteDTO"] = "Aufgabe bestätigen",
+            ["CleaningSignatureDTO"] = "Persönliche Reinigungsbestätigung",
+            ["AccessibleLocationDTO"] = "Berechtigter Reinigungsstandort",
+            ["DailyCleaningDTO"] = "Tagescheckliste",
+            ["CleaningWorkflowPageParams"] = "Standortfilter",
             ["ContractDTO"] = "Vertrag",
             ["ContractListItemDTO"] = "Vertragsübersicht",
             ["ContractWriteDTO"] = "Vertragsdaten",
@@ -225,7 +254,11 @@ public sealed class GermanSwaggerLabels : IOperationFilter, ISchemaFilter
             schema.Title = title;
         }
 
-        if (context.Type.Name == "EmployeeAssignmentType")
+        if (context.Type.Name == "CleaningFrequency")
+        {
+            schema.Description = "0 = täglich, 1 = wöchentlich, 2 = monatlich.";
+        }
+        else if (context.Type.Name == "EmployeeAssignmentType")
         {
             schema.Description = "0 = Stammkraft, 1 = Vertretung.";
         }

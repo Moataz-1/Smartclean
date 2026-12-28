@@ -35,6 +35,12 @@ namespace Smartclean.infrastructure.Data
 
         public DbSet<EmployeeLocationAssignment> EmployeeLocationAssignments { get; set; }
 
+        public DbSet<CleaningPlan> CleaningPlans { get; set; }
+        public DbSet<CleaningPlanItem> CleaningPlanItems { get; set; }
+        public DbSet<CleaningExecution> CleaningExecutions { get; set; }
+        public DbSet<CleaningExecutionParticipant> CleaningExecutionParticipants { get; set; }
+        public DbSet<CleaningExecutionCheck> CleaningExecutionChecks { get; set; }
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);

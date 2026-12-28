@@ -675,6 +675,257 @@ namespace Smartclean.infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CleaningPlan", b =>
+                {
+                    b.Property<DateTime?>("ApprovedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ApprovedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<TimeOnly?>("Deadline")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<DateOnly?>("EffectiveFrom")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("LocationId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("WorkdayMask")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("CompanyId", "LocationId", "Id");
+
+                    b.HasIndex("CompanyId", "LocationId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("IX_CleaningPlans_Location_Version");
+
+                    b.HasIndex("CompanyId", "LocationId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_CleaningPlans_OneDraft")
+                        .HasFilter("\"ApprovedAtUtc\" IS NULL");
+
+                    b.HasIndex("CompanyId", "LocationId", "EffectiveFrom")
+                        .IsUnique()
+                        .HasDatabaseName("IX_CleaningPlans_Location_Effective")
+                        .HasFilter("\"ApprovedAtUtc\" IS NOT NULL");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("IX_CleaningPlans_CreatedByUserId");
+
+                    b.HasIndex("ApprovedByUserId")
+                        .HasDatabaseName("IX_CleaningPlans_ApprovedByUserId");
+
+                    b.ToTable("CleaningPlans", "cleancheck", t =>
+                        {
+                            t.HasCheckConstraint("CK_CleaningPlans_Workdays", "\"WorkdayMask\" BETWEEN 1 AND 127");
+                            t.HasCheckConstraint("CK_CleaningPlans_Approval", "(\"ApprovedAtUtc\" IS NULL AND \"EffectiveFrom\" IS NULL) OR (\"ApprovedAtUtc\" IS NOT NULL AND \"EffectiveFrom\" IS NOT NULL)");
+                            t.HasCheckConstraint("CK_CleaningPlans_Version", "\"Version\" > 0 AND \"Revision\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CleaningPlanItem", b =>
+                {
+                    b.Property<string>("Area")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int?>("Day")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<int>("Frequency")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("PlanId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("PlanId", "Id");
+
+                    b.HasIndex("PlanId", "Position")
+                        .IsUnique()
+                        .HasDatabaseName("IX_CleaningPlanItems_Plan_Position");
+
+                    b.ToTable("CleaningPlanItems", "cleancheck", t =>
+                        {
+                            t.HasCheckConstraint("CK_CleaningPlanItems_Schedule", "(\"Frequency\" = 0 AND \"Day\" IS NULL) OR (\"Frequency\" = 1 AND \"Day\" IS NOT NULL AND \"Day\" BETWEEN 1 AND 7) OR (\"Frequency\" = 2 AND \"Day\" IS NOT NULL AND \"Day\" BETWEEN 1 AND 28)");
+                            t.HasCheckConstraint("CK_CleaningPlanItems_Position", "\"Position\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CleaningExecution", b =>
+                {
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool?>("CompletedOnTime")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("LocationId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PlanId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("StartedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("WorkDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("Id", "PlanId");
+
+                    b.HasIndex("CompanyId", "LocationId", "WorkDate")
+                        .IsUnique()
+                        .HasDatabaseName("IX_CleaningExecutions_Location_Date");
+
+                    b.HasIndex("CompanyId", "LocationId", "PlanId")
+                        .HasDatabaseName("IX_CleaningExecutions_Plan");
+
+                    b.ToTable("CleaningExecutions", "cleancheck", t =>
+                        {
+                            t.HasCheckConstraint("CK_CleaningExecutions_Times", "(\"CompletedAtUtc\" IS NULL AND \"CompletedOnTime\" IS NULL) OR (\"CompletedAtUtc\" IS NOT NULL AND \"CompletedAtUtc\" >= \"StartedAtUtc\")");
+                            t.HasCheckConstraint("CK_CleaningExecutions_Revision", "\"Revision\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CleaningExecutionParticipant", b =>
+                {
+                    b.Property<string>("EmployeeUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("ExecutionId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("JoinedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("SignedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("ExecutionId", "Id");
+
+                    b.HasIndex("ExecutionId", "EmployeeUserId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_CleaningParticipants_Execution_Employee");
+
+                    b.HasIndex("EmployeeUserId")
+                        .HasDatabaseName("IX_CleaningParticipants_Employee");
+
+                    b.ToTable("CleaningExecutionParticipants", "cleancheck", t =>
+                        {
+                            t.HasCheckConstraint("CK_CleaningParticipants_Times", "\"SignedAtUtc\" IS NULL OR \"SignedAtUtc\" >= \"JoinedAtUtc\"");
+                        });
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CleaningExecutionCheck", b =>
+                {
+                    b.Property<DateTime?>("CheckedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("CheckedByParticipantId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ExecutionId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("PlanId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PlanItemId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExecutionId", "PlanItemId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_CleaningChecks_Execution_Item");
+
+                    b.HasIndex("ExecutionId", "PlanId")
+                        .HasDatabaseName("IX_CleaningChecks_Execution_Plan");
+
+                    b.HasIndex("PlanId", "PlanItemId")
+                        .HasDatabaseName("IX_CleaningChecks_Plan_Item");
+
+                    b.HasIndex("ExecutionId", "CheckedByParticipantId")
+                        .HasDatabaseName("IX_CleaningChecks_Participant");
+
+                    b.ToTable("CleaningExecutionChecks", "cleancheck", t =>
+                        {
+                            t.HasCheckConstraint("CK_CleaningChecks_Confirmation", "(\"CheckedByParticipantId\" IS NULL AND \"CheckedAtUtc\" IS NULL) OR (\"CheckedByParticipantId\" IS NOT NULL AND \"CheckedAtUtc\" IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Smartclean.Domain.Entities.EmailJob", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1031,6 +1282,113 @@ namespace Smartclean.infrastructure.Migrations
                     b.Navigation("Location");
                 });
 
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CleaningPlan", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.CleaningLocation", "Location")
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "LocationId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CleaningPlans_Locations");
+
+                    b.HasOne("Smartclean.Domain.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("FK_CleaningPlans_Creator");
+
+                    b.HasOne("Smartclean.Domain.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("FK_CleaningPlans_Approver");
+
+                    b.Navigation("Location");
+
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CleaningPlanItem", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.CleaningPlan", "Plan")
+                        .WithMany("Items")
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_CleaningPlanItems_Plan");
+
+                    b.Navigation("Plan");
+
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CleaningExecution", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.CleaningPlan", "Plan")
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "LocationId", "PlanId")
+                        .HasPrincipalKey("CompanyId", "LocationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CleaningExecutions_Plan");
+
+                    b.Navigation("Plan");
+
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CleaningExecutionParticipant", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.CleaningExecution", "Execution")
+                        .WithMany("Participants")
+                        .HasForeignKey("ExecutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CleaningParticipants_Execution");
+
+                    b.HasOne("Smartclean.Domain.Entities.AppUser", "EmployeeUser")
+                        .WithMany()
+                        .HasForeignKey("EmployeeUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("FK_CleaningParticipants_Employee");
+
+                    b.Navigation("Execution");
+
+                    b.Navigation("EmployeeUser");
+
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CleaningExecutionCheck", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.CleaningExecution", "Execution")
+                        .WithMany("Checks")
+                        .HasForeignKey("ExecutionId", "PlanId")
+                        .HasPrincipalKey("Id", "PlanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CleaningChecks_Execution");
+
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.CleaningPlanItem", "PlanItem")
+                        .WithMany()
+                        .HasForeignKey("PlanId", "PlanItemId")
+                        .HasPrincipalKey("PlanId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CleaningChecks_PlanItem");
+
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.CleaningExecutionParticipant", "CheckedByParticipant")
+                        .WithMany()
+                        .HasForeignKey("ExecutionId", "CheckedByParticipantId")
+                        .HasPrincipalKey("ExecutionId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_CleaningChecks_Participant");
+
+                    b.Navigation("Execution");
+
+                    b.Navigation("PlanItem");
+
+                    b.Navigation("CheckedByParticipant");
+
+                });
+
             modelBuilder.Entity("Smartclean.Domain.Entities.Product.Photo", b =>
                 {
                     b.HasOne("Smartclean.Domain.Entities.Product.Product", null)
@@ -1094,6 +1452,20 @@ namespace Smartclean.infrastructure.Migrations
                 {
                     b.Navigation("Photos");
                 });
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CleaningPlan", b =>
+                {
+                    b.Navigation("Items");
+                });
+
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CleaningExecution", b =>
+                {
+                    b.Navigation("Participants");
+                    b.Navigation("Checks");
+                });
+
+
+
 #pragma warning restore 612, 618
         }
     }

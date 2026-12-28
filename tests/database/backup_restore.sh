@@ -112,6 +112,39 @@ SQL
 test "$(psql_test "$source_db" -c 'SELECT count(*) FROM cleancheck."EmployeeLocationAssignments"')" = 1
 echo "PASS: CC-05 employee assignment backup data created."
 
+# Preserve an approved plan, its immutable task, and a completed cleaning with a real participant.
+psql_test "$source_db" -c "$(cat <<'SQL'
+INSERT INTO cleancheck."CleaningPlans"
+    ("CompanyId","LocationId","Version","Revision","WorkdayMask","EffectiveFrom","CreatedAtUtc","ApprovedAtUtc")
+SELECT "CompanyId","Id",1,2,127,DATE '2027-01-01',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+FROM cleancheck."CleaningLocations" WHERE "Name" = 'Backup Test Location';
+
+INSERT INTO cleancheck."CleaningPlanItems" ("PlanId","Area","Description","Frequency","Position")
+SELECT "Id",'Büro','Boden wischen',0,1 FROM cleancheck."CleaningPlans";
+
+INSERT INTO cleancheck."CleaningExecutions"
+    ("CompanyId","LocationId","PlanId","WorkDate","StartedAtUtc","CompletedAtUtc","Revision")
+SELECT "CompanyId","LocationId","Id",DATE '2027-01-04',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,3
+FROM cleancheck."CleaningPlans";
+
+INSERT INTO cleancheck."CleaningExecutionParticipants" ("ExecutionId","EmployeeUserId","JoinedAtUtc","SignedAtUtc")
+SELECT e."Id",u."Id",CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+FROM cleancheck."CleaningExecutions" e CROSS JOIN public."AspNetUsers" u
+WHERE u."Email" = 'cc05-employee@example.invalid';
+
+INSERT INTO cleancheck."CleaningExecutionChecks"
+    ("ExecutionId","PlanId","PlanItemId","CheckedByParticipantId","CheckedAtUtc")
+SELECT e."Id",e."PlanId",i."Id",p."Id",CURRENT_TIMESTAMP
+FROM cleancheck."CleaningExecutions" e
+JOIN cleancheck."CleaningPlanItems" i ON i."PlanId" = e."PlanId"
+JOIN cleancheck."CleaningExecutionParticipants" p ON p."ExecutionId" = e."Id";
+SQL
+)"
+for table in CleaningPlans CleaningPlanItems CleaningExecutions CleaningExecutionParticipants CleaningExecutionChecks; do
+  test "$(psql_test "$source_db" -c "SELECT count(*) FROM cleancheck.\"$table\"")" = 1
+done
+echo "PASS: plan version and completed cleaning backup data created."
+
 echo "PASS: CleanCheck backup test data created."
 archive="$RUNNER_TEMP/smartclean-disposable.dump"
 trap 'rm -f -- "$archive"' EXIT
@@ -140,7 +173,7 @@ fk=$(psql_test "$restore_db" -c "SELECT count(*) FROM pg_constraint WHERE connam
 test "$fk" = 1
 echo "PASS: unique single-role index and restrictive category foreign key survived restore."
 
-for table in Companies CompanyCustomers CleaningLocations CustomerLocationAccess Contracts ContractLocations ContractMonths ContractLocationMonths EmployeeLocationAssignments; do
+for table in Companies CompanyCustomers CleaningLocations CustomerLocationAccess Contracts ContractLocations ContractMonths ContractLocationMonths EmployeeLocationAssignments CleaningPlans CleaningPlanItems CleaningExecutions CleaningExecutionParticipants CleaningExecutionChecks; do
   query="SELECT count(*) || ':' || md5(COALESCE(string_agg(to_jsonb(t)::text, '|' ORDER BY to_jsonb(t)::text), '')) FROM cleancheck.\"$table\" t"
 
   original=$(psql_test "$source_db" -c "$query")
@@ -238,3 +271,21 @@ AND indexdef LIKE 'CREATE UNIQUE INDEX%'
 ")
 test "$assignment_index" = 1
 echo "PASS: employee assignment constraints and unique index survived restore."
+
+
+workflow_fk_count=$(psql_test "$restore_db" -c "$(cat <<'SQL'
+SELECT count(*) FROM pg_constraint WHERE contype = 'f' AND conrelid IN (
+    'cleancheck."CleaningPlans"'::regclass, 'cleancheck."CleaningPlanItems"'::regclass,
+    'cleancheck."CleaningExecutions"'::regclass, 'cleancheck."CleaningExecutionParticipants"'::regclass,
+    'cleancheck."CleaningExecutionChecks"'::regclass)
+SQL
+)")
+test "$workflow_fk_count" = 10
+workflow_unique_count=$(psql_test "$restore_db" -c "
+SELECT count(*) FROM pg_indexes WHERE schemaname = 'cleancheck' AND indexdef LIKE 'CREATE UNIQUE INDEX%'
+AND indexname IN ('IX_CleaningPlans_Location_Version','IX_CleaningPlans_OneDraft',
+ 'IX_CleaningPlans_Location_Effective','IX_CleaningPlanItems_Plan_Position',
+ 'IX_CleaningExecutions_Location_Date','IX_CleaningParticipants_Execution_Employee',
+ 'IX_CleaningChecks_Execution_Item')")
+test "$workflow_unique_count" = 7
+echo "PASS: cleaning workflow composite relationships and unique indexes survived restore."
