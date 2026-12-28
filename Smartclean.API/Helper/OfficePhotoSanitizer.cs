@@ -1,14 +1,11 @@
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats;
-using SixLabors.ImageSharp.Formats.Jpeg;
-using SixLabors.ImageSharp.Processing;
+using SkiaSharp;
 
 namespace Smartclean.API.Helper;
 
 public static class OfficePhotoSanitizer
 {
-    // The compressed input, decoded pixels and re-encoded output are bounded.
-    // No original filename, encoded metadata or original upload is stored.
+    // Bounded compressed input, decoded pixels and output. Decode pixels,
+    // then draw to a new canvas so original metadata and filenames are discarded.
     public static byte[]? Reencode(string input)
     {
         if (input.Length is 0 or > 1400000) return null;
@@ -20,20 +17,31 @@ public static class OfficePhotoSanitizer
                 bytes.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }) ||
                 (bytes.AsSpan(0,4).SequenceEqual("RIFF"u8) && bytes.AsSpan(8,4).SequenceEqual("WEBP"u8));
             if (!allowed) return null;
-            var options = new DecoderOptions { SkipMetadata = true, MaxFrames = 1 };
-            using var source = new MemoryStream(bytes, writable: false);
-            var info = Image.Identify(options, source);
+            using var data = SKData.CreateCopy(bytes);
+            using var codec = SKCodec.Create(data);
+            if (codec is null || codec.EncodedFormat is not (SKEncodedImageFormat.Jpeg or SKEncodedImageFormat.Png or SKEncodedImageFormat.Webp))
+                return null;
+            var info = codec.Info;
             if (info.Width is < 1 or > 4096 || info.Height is < 1 or > 4096 ||
-                (long)info.Width * info.Height > 8000000) return null;
-            source.Position = 0;
-            using var image = Image.Load(options, source);
-            if (image.Width > 1280 || image.Height > 1280)
-                image.Mutate(x => x.Resize(new ResizeOptions { Mode = ResizeMode.Max, Size = new Size(1280,1280) }));
-            using var output = new MemoryStream();
-            image.Save(output, new JpegEncoder { Quality = 80, SkipMetadata = true });
-            return output.Length <= 1000000 ? output.ToArray() : null;
+                (long)info.Width * info.Height > 8000000 || codec.FrameCount != 1) return null;
+            var pixelInfo = new SKImageInfo(info.Width, info.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
+            using var decoded = new SKBitmap(pixelInfo);
+            if (codec.GetPixels(pixelInfo, decoded.GetPixels()) != SKCodecResult.Success) return null;
+            double scale = Math.Min(1d, 1280d / Math.Max(info.Width, info.Height));
+            int width = Math.Max(1, (int)Math.Round(info.Width * scale));
+            int height = Math.Max(1, (int)Math.Round(info.Height * scale));
+            using var cleaned = new SKBitmap(width, height);
+            using (var canvas = new SKCanvas(cleaned))
+            {
+                canvas.Clear(SKColors.White);
+                canvas.DrawBitmap(decoded, new SKRect(0, 0, width, height));
+                canvas.Flush();
+            }
+            using var image = SKImage.FromBitmap(cleaned);
+            using var output = image.Encode(SKEncodedImageFormat.Jpeg, 80);
+            return output is not null && output.Size <= 1000000 ? output.ToArray() : null;
         }
-        catch (Exception ex) when (ex is FormatException or UnknownImageFormatException or InvalidImageContentException or NotSupportedException or ArgumentException)
+        catch (Exception ex) when (ex is FormatException or ArgumentException or InvalidOperationException or NotSupportedException)
         {
             return null;
         }

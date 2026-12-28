@@ -1,6 +1,4 @@
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Formats.Png;
+using SkiaSharp;
 using Smartclean.API.Helper;
 using Smartclean.Application.Services.CleanCheck;
 
@@ -34,14 +32,15 @@ public sealed class QualityManagementTests
     [Fact]
     public void PhotoReencode_ValidPngOnlyStoresNewJpeg()
     {
-        using var img = new Image<Rgba32>(10,10);
-        using var buffer = new MemoryStream();
-        img.Save(buffer,new PngEncoder());
+        using var img = new SKBitmap(10,10);
+        img.Erase(SKColors.White);
+        using var original = SKImage.FromBitmap(img);
+        using var buffer = original.Encode(SKEncodedImageFormat.Png, 100);
         var jpeg = OfficePhotoSanitizer.Reencode(Convert.ToBase64String(buffer.ToArray()));
         Assert.NotNull(jpeg);
         Assert.Equal(255,jpeg[0]);
         Assert.Equal(216,jpeg[1]);
-        using var decoded = Image.Load(jpeg);
+        using var decoded = SKBitmap.Decode(jpeg);
         Assert.Equal(10,decoded.Width);
         Assert.Equal(10,decoded.Height);
     }
