@@ -28,10 +28,8 @@ namespace Smartclean.API.Controllers.CleanCheck
             _service = service;
         }
 
-        /// <summary>List company contracts</summary>
+        /// <summary>Verträge eines Unternehmens auflisten</summary>
         /// <remarks>
-        /// **English**: Returns a paginated list of contracts belonging to the selected company. Supports filtering by contract number and status.
-        ///
         /// **Deutsch**: Liefert eine paginierte Liste der Verträge des ausgewählten Unternehmens. Unterstützt die Filterung nach Vertragsnummer und Status.
         /// </remarks>
         [HttpGet]
@@ -59,10 +57,8 @@ namespace Smartclean.API.Controllers.CleanCheck
                     result.Items));
         }
 
-        /// <summary>Get contract details</summary>
+        /// <summary>Vertragsdetails abrufen</summary>
         /// <remarks>
-        /// **English**: Returns the details of a specific contract, including its contract number, dates, currency and current status.
-        ///
         /// **Deutsch**: Liefert die Details eines bestimmten Vertrags einschließlich Vertragsnummer, Laufzeit, Währung und aktuellem Status.
         /// </remarks>
         [HttpGet("{contractId:int}")]
@@ -85,10 +81,8 @@ namespace Smartclean.API.Controllers.CleanCheck
             return Ok(contract);
         }
 
-        /// <summary>Create a company contract</summary>
+        /// <summary>Vertrag eines Unternehmens erstellen</summary>
         /// <remarks>
-        /// **English**: Creates a new draft contract for an active company. Submit a unique contract number, a start date and optionally an end date. Cleaning locations can be assigned afterwards.
-        ///
         /// **Deutsch**: Erstellt einen neuen Vertragsentwurf für ein aktives Unternehmen. Eine eindeutige Vertragsnummer, ein Startdatum und optional ein Enddatum angeben. Reinigungsstandorte können anschließend zugeordnet werden.
         /// </remarks>
         [HttpPost]
@@ -124,10 +118,8 @@ namespace Smartclean.API.Controllers.CleanCheck
                 "Contract created successfully");
         }
 
-        /// <summary>Update contract details</summary>
+        /// <summary>Vertragsdetails bearbeiten</summary>
         /// <remarks>
-        /// **English**: Updates the contract number and contractual dates of an editable contract. Existing financial history must remain consistent.
-        ///
         /// **Deutsch**: Aktualisiert die Vertragsnummer und Laufzeit eines bearbeitbaren Vertrags. Bestehende Finanzdaten müssen konsistent bleiben.
         /// </remarks>
         [HttpPut("{contractId:int}")]
@@ -147,10 +139,8 @@ namespace Smartclean.API.Controllers.CleanCheck
                 "Contract updated successfully");
         }
 
-        /// <summary>Change contract status</summary>
+        /// <summary>Vertragsstatus ändern</summary>
         /// <remarks>
-        /// **English**: Changes the contract status according to the allowed lifecycle transitions. Activation requires an active company and at least one assigned active cleaning location.
-        ///
         /// **Deutsch**: Ändert den Vertragsstatus gemäß den zulässigen Statusübergängen. Für die Aktivierung sind ein aktives Unternehmen und mindestens ein zugeordneter aktiver Reinigungsstandort erforderlich.
         /// </remarks>
         [HttpPut("{contractId:int}/status")]
@@ -176,10 +166,8 @@ namespace Smartclean.API.Controllers.CleanCheck
                 "Contract status updated successfully");
         }
 
-        /// <summary>List locations assigned to a contract</summary>
+        /// <summary>Standorte eines Vertrags auflisten</summary>
         /// <remarks>
-        /// **English**: Returns the cleaning locations covered by the selected contract, including their agreed monthly revenue and contractual dates.
-        ///
         /// **Deutsch**: Liefert die Reinigungsstandorte des ausgewählten Vertrags einschließlich der vereinbarten monatlichen Nettoerlöse und Vertragslaufzeiten.
         /// </remarks>
         [HttpGet("{contractId:int}/locations")]
@@ -210,10 +198,8 @@ namespace Smartclean.API.Controllers.CleanCheck
                 result.Items));
         }
 
-        /// <summary>Assign a cleaning location to a contract</summary>
+        /// <summary>Reinigungsstandort einem Vertrag zuordnen</summary>
         /// <remarks>
-        /// **English**: Adds an existing cleaning location of the same company to the contract. Defines its agreed monthly net revenue and contractual dates.
-        ///
         /// **Deutsch**: Ordnet dem Vertrag einen bestehenden Reinigungsstandort desselben Unternehmens zu. Legt den vereinbarten monatlichen Nettoerlös und die Vertragslaufzeit des Standorts fest.
         /// </remarks>
         [HttpPost("{contractId:int}/locations")]
@@ -248,10 +234,8 @@ namespace Smartclean.API.Controllers.CleanCheck
                 "Location assigned successfully");
         }
 
-        /// <summary>Update contractual location details</summary>
+        /// <summary>Vertragsdaten eines zugeordneten Standorts bearbeiten</summary>
         /// <remarks>
-        /// **English**: Updates the agreed monthly net revenue and contractual dates of an assigned location without overwriting existing monthly financial records.
-        ///
         /// **Deutsch**: Aktualisiert den vereinbarten monatlichen Nettoerlös und die Laufzeit eines zugeordneten Standorts, ohne bestehende monatliche Finanzdaten zu überschreiben.
         /// </remarks>
         [HttpPut("{contractId:int}/locations/{contractLocationId:int}")]
@@ -273,10 +257,8 @@ namespace Smartclean.API.Controllers.CleanCheck
                 "Contract location updated successfully");
         }
 
-        /// <summary>Remove a location from a draft contract</summary>
+        /// <summary>Standort aus einem Vertragsentwurf entfernen</summary>
         /// <remarks>
-        /// **English**: Removes a location assignment from a draft contract if no financial history exists. The physical cleaning location itself is not deleted.
-        ///
         /// **Deutsch**: Entfernt eine Standortzuordnung aus einem Vertragsentwurf, sofern keine Finanzhistorie vorhanden ist. Der eigentliche Reinigungsstandort wird dabei nicht gelöscht.
         /// </remarks>
         [HttpDelete("{contractId:int}/locations/{contractLocationId:int}")]

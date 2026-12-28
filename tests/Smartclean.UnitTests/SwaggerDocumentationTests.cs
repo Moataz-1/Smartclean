@@ -10,7 +10,7 @@ namespace Smartclean.UnitTests;
 public sealed class SwaggerDocumentationTests
 {
     [Fact]
-    public async Task Swagger_DescribesEveryOperationInEnglishAndGerman()
+    public async Task Swagger_DescribesEveryOperationInGermanWithoutRenamingTheApi()
     {
         // Generate the real OpenAPI document from MVC metadata, without
         // starting a server or connecting to PostgreSQL, Redis or SMTP.
@@ -36,8 +36,8 @@ public sealed class SwaggerDocumentationTests
                 (Path: path.Key, Method: operation.Key, Operation: operation.Value)))
             .ToArray();
 
-        Assert.True(operations.Length >= 45,
-            $"Expected at least 45 existing API operations, found {operations.Length}.");
+        Assert.True(operations.Length >= 54,
+            $"Expected at least 54 existing API operations, found {operations.Length}.");
 
         foreach (var item in operations)
         {
@@ -46,28 +46,57 @@ public sealed class SwaggerDocumentationTests
                 $"Missing summary: {name}");
 
             var description = item.Operation.Description ?? string.Empty;
-            var english = description.IndexOf("**English**:", StringComparison.Ordinal);
-            var german = description.IndexOf("**Deutsch**:", StringComparison.Ordinal);
-
-            Assert.True(english >= 0 && german > english &&
-                !string.IsNullOrWhiteSpace(description[(english + "**English**:".Length)..german]) &&
-                !string.IsNullOrWhiteSpace(description[(german + "**Deutsch**:".Length)..]),
-                $"Missing or empty bilingual description: {name}");
+            const string germanMarker = "**Deutsch**:";
+            Assert.StartsWith(germanMarker, description);
+            Assert.False(string.IsNullOrWhiteSpace(description[germanMarker.Length..]),
+                $"Missing German description: {name}");
+            Assert.DoesNotContain("**English**:", description);
+            var allowedTags = new[]
+            {
+                "Benutzerkonto", "Warenkorb", "Produktkategorien",
+                "Reinigungsstandorte", "Unternehmen", "Verträge",
+                "E-Mails", "Fehlermeldungen", "Produkte", "Benutzerverwaltung"
+            };
+            var tag = Assert.Single(item.Operation.Tags);
+            Assert.Contains(tag.Name, allowedTags);
 
             if (item.Method is OperationType.Post or OperationType.Put or OperationType.Delete or OperationType.Patch)
             {
                 Assert.Contains(item.Operation.Parameters, parameter =>
                     parameter.Name == "X-CSRF-TOKEN" &&
                     parameter.In == ParameterLocation.Header &&
-                    parameter.Required);
+                    parameter.Required &&
+                    parameter.Description == "Anfragetoken von /api/Account/csrf-token.");
             }
         }
 
+        Assert.DoesNotContain("**English**:", document.Info.Description);
         Assert.Contains("/health/live", document.Info.Description);
         Assert.Contains("/health/ready", document.Info.Description);
 
         var grantAccess = document.Paths["/api/companies/{companyId}/locations/{locationId}/customers"]
             .Operations[OperationType.Post];
         Assert.Contains("companyCustomerId", grantAccess.Description);
+        Assert.Equal("Reinigungsstandorte", Assert.Single(grantAccess.Tags).Name);
+
+        var contractsPath = document.Paths["/api/companies/{companyId}/contracts"];
+        Assert.Equal("Verträge", Assert.Single(contractsPath.Operations[OperationType.Get].Tags).Name);
+        Assert.Equal("Verträge eines Unternehmens auflisten",
+            contractsPath.Operations[OperationType.Get].Summary);
+        Assert.Contains(contractsPath.Operations[OperationType.Get].Parameters,
+            parameter => parameter.Name == "companyId" &&
+                parameter.Description == "Numerische Kennung des Unternehmens.");
+        Assert.Equal("Erfolgreich verarbeitet",
+            contractsPath.Operations[OperationType.Get].Responses["200"].Description);
+
+        var writeSchema = document.Components.Schemas["ContractWriteDTO"];
+        Assert.Equal("Vertragsdaten", writeSchema.Title);
+        Assert.Equal("Eindeutige Vertragsnummer.",
+            writeSchema.Properties["contractNumber"].Description);
+        Assert.Equal("Beginn der vereinbarten Laufzeit.",
+            writeSchema.Properties["startDate"].Description);
+        Assert.Contains("0 = Entwurf", document.Components.Schemas["ContractStatus"].Description);
+        Assert.Contains("Employee = Mitarbeiter",
+            document.Components.Schemas["CreateUserDTO"].Properties["role"].Description);
     }
 }

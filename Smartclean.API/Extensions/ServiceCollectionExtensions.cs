@@ -116,21 +116,28 @@ public static class ServiceCollectionExtensions
         {
             options.SwaggerDoc("v1", new OpenApiInfo
             {
-                Title = "Smartclean API",
+                Title = "Smartclean – Schnittstellendokumentation",
                 Version = "v1",
                 Description =
-                    "**English**: Each operation explains its purpose and when to use it. " +
-                    "For monitoring, GET /health/live checks whether the API is running; " +
-                    "GET /health/ready checks PostgreSQL and Redis readiness.\n\n" +
-                    "**Deutsch**: Jede Operation erklärt ihren Zweck und wann sie verwendet wird. " +
+                    "Jede Schnittstelle erklärt ihren Zweck und wann sie verwendet wird. " +
                     "Zur Überwachung prüft GET /health/live, ob die API läuft; " +
-                    "GET /health/ready prüft die Betriebsbereitschaft von PostgreSQL und Redis."
+                    "GET /health/ready prüft die Betriebsbereitschaft von PostgreSQL und Redis. " +
+                    "Die technischen Pfade, Feldnamen und Werte bleiben unverändert, " +
+                    "damit sie direkt in Angular verwendet werden können."
             });
 
             options.IncludeXmlComments(
                 Path.Combine(AppContext.BaseDirectory, "Smartclean.API.xml"));
 
+            options.TagActionsBy(api => new[]
+            {
+                GermanSwaggerLabels.ControllerTag(
+                    api.ActionDescriptor.RouteValues.TryGetValue("controller", out var controller)
+                        ? controller : null)
+            });
             options.OperationFilter<CsrfOperationFilter>();
+            options.OperationFilter<GermanSwaggerLabels>();
+            options.SchemaFilter<GermanSwaggerLabels>();
         });
 
         return services;

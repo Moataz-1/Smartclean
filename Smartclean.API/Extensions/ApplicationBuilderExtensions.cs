@@ -24,7 +24,11 @@ public static class ApplicationBuilderExtensions
         if (app.Environment.IsDevelopment())
         {
             app.UseSwagger();
-            app.UseSwaggerUI();
+            app.UseSwaggerUI(options =>
+            {
+                options.DocumentTitle = "Smartclean – Schnittstellendokumentation";
+                options.SwaggerEndpoint("v1/swagger.json", "Smartclean – Schnittstellen");
+            });
         }
 
         app.UseRouting();
