@@ -222,13 +222,14 @@ AND indexname IN (
 test "$contract_unique_count" = 4
 echo "PASS: all contract foreign keys and business unique indexes survived restore."
 
-assignment_constraints=$(psql_test "$restore_db" -c "
+assignment_constraints=$(psql_test "$restore_db" -c "$(cat <<'SQL'
 SELECT count(*) FROM pg_constraint
 WHERE conrelid = 'cleancheck."EmployeeLocationAssignments"'::regclass
 AND ((conname = 'FK_EmployeeAssignments_Locations' AND contype = 'f' AND cardinality(conkey) = 2 AND confdeltype = 'r')
  OR (conname = 'FK_EmployeeAssignments_Users' AND contype = 'f' AND confdeltype = 'c')
  OR (conname IN ('CK_EmployeeAssignments_Dates','CK_EmployeeAssignments_Type') AND contype = 'c'))
-")
+SQL
+)")
 test "$assignment_constraints" = 4
 assignment_index=$(psql_test "$restore_db" -c "
 SELECT count(*) FROM pg_indexes WHERE schemaname = 'cleancheck'

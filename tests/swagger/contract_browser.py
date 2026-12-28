@@ -45,7 +45,7 @@ class Swagger:
         op.get_by_role("button", name="Try it out", exact=True).click()
 
         def fill_param(name, value):
-            field = op.locator(f'tr[data-param-name="{name}"] input')
+            field = op.locator(f'tr[data-param-name="{name}" i] input')
             expect(field).to_have_count(1)
             field.fill(str(value))
 
