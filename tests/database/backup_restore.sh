@@ -70,7 +70,7 @@ test "$(psql_test "$source_db" -c 'SELECT count(*) FROM cleancheck."CleaningLoca
 test "$(psql_test "$source_db" -c 'SELECT count(*) FROM cleancheck."CustomerLocationAccess"')" = 1
 
 # Seed one complete contract and monthly snapshot in the disposable source database.
-psql_test "$source_db" <<'SQL'
+psql_test "$source_db" -c "$(cat <<'SQL'
 INSERT INTO cleancheck."Contracts"
     ("CompanyId", "ContractNumber", "StartDate", "EndDate", "Currency", "Status", "CreatedAtUtc")
 SELECT "Id", 'BACKUP-CC04', DATE '2027-01-01', DATE '2027-12-31', 'EUR', 1, CURRENT_TIMESTAMP
@@ -95,6 +95,7 @@ SELECT m."ContractId", m."Id", l."Id", 500.50, 200, 40, 30, 20, 10
 FROM cleancheck."ContractMonths" m
 JOIN cleancheck."ContractLocations" l ON l."ContractId" = m."ContractId";
 SQL
+)"
 for table in Contracts ContractLocations ContractMonths ContractLocationMonths; do
   test "$(psql_test "$source_db" -c "SELECT count(*) FROM cleancheck.\"$table\"")" = 1
 done
