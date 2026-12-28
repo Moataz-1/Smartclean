@@ -145,6 +145,16 @@ for table in CleaningPlans CleaningPlanItems CleaningExecutions CleaningExecutio
 done
 echo "PASS: plan version and completed cleaning backup data created."
 
+psql_test "$source_db" -c "$(cat <<'SQL'
+INSERT INTO cleancheck."SiteEvaluations"
+    ("CompanyId","LocationId","CustomerUserId","Kind","PeriodStart","PeriodEnd","Stars","CleanlinessStars","ThoroughnessStars","ChecklistStars","Comment","PublicComment","Publication","SubmittedAtUtc","Revision")
+SELECT l."CompanyId",l."Id",u."Id",1,DATE '2026-01-01',DATE '2026-01-31',4,4,4,4,'Interner Test','Öffentlicher Test',1,CURRENT_TIMESTAMP,1
+FROM cleancheck."CleaningLocations" l CROSS JOIN public."AspNetUsers" u
+WHERE u."Email" = 'performance@example.invalid';
+SQL
+)"
+test "$(psql_test "$source_db" -c 'SELECT count(*) FROM cleancheck."SiteEvaluations"')" = 1
+
 echo "PASS: CleanCheck backup test data created."
 archive="$RUNNER_TEMP/smartclean-disposable.dump"
 trap 'rm -f -- "$archive"' EXIT
@@ -173,7 +183,7 @@ fk=$(psql_test "$restore_db" -c "SELECT count(*) FROM pg_constraint WHERE connam
 test "$fk" = 1
 echo "PASS: unique single-role index and restrictive category foreign key survived restore."
 
-for table in Companies CompanyCustomers CleaningLocations CustomerLocationAccess Contracts ContractLocations ContractMonths ContractLocationMonths EmployeeLocationAssignments CleaningPlans CleaningPlanItems CleaningExecutions CleaningExecutionParticipants CleaningExecutionChecks; do
+for table in Companies CompanyCustomers CleaningLocations CustomerLocationAccess Contracts ContractLocations ContractMonths ContractLocationMonths EmployeeLocationAssignments CleaningPlans CleaningPlanItems CleaningExecutions CleaningExecutionParticipants CleaningExecutionChecks SiteEvaluations; do
   query="SELECT count(*) || ':' || md5(COALESCE(string_agg(to_jsonb(t)::text, '|' ORDER BY to_jsonb(t)::text), '')) FROM cleancheck.\"$table\" t"
 
   original=$(psql_test "$source_db" -c "$query")
@@ -289,3 +299,9 @@ AND indexname IN ('IX_CleaningPlans_Location_Version','IX_CleaningPlans_OneDraft
  'IX_CleaningChecks_Execution_Item')")
 test "$workflow_unique_count" = 7
 echo "PASS: cleaning workflow composite relationships and unique indexes survived restore."
+
+evaluation_fk=$(psql_test "$restore_db" -c "SELECT count(*) FROM pg_constraint WHERE conrelid = 'cleancheck.\"SiteEvaluations\"'::regclass AND contype = 'f'")
+test "$evaluation_fk" = 2
+evaluation_index=$(psql_test "$restore_db" -c "SELECT count(*) FROM pg_indexes WHERE schemaname = 'cleancheck' AND indexname = 'IX_SiteEvaluations_Site_Period' AND indexdef LIKE 'CREATE UNIQUE INDEX%'")
+test "$evaluation_index" = 1
+echo "PASS: evaluation constraints and unique index survived restore."

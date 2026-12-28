@@ -978,6 +978,89 @@ namespace Smartclean.infrastructure.Migrations
                     b.ToTable("EmailJobs", (string)null);
                 });
 
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.SiteEvaluation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("LocationId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("CustomerUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("PeriodStart")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("PeriodEnd")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Stars")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("CleanlinessStars")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ThoroughnessStars")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ChecklistStars")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("PublicComment")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<int>("Publication")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("SubmittedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("PublishedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerUserId");
+
+                    b.HasIndex("CompanyId", "LocationId", "Kind", "PeriodStart")
+                        .IsUnique()
+                        .HasDatabaseName("IX_SiteEvaluations_Site_Period");
+
+                    b.HasIndex("CompanyId", "LocationId", "PeriodStart", "Id")
+                        .HasDatabaseName("IX_SiteEvaluations_Site_History");
+
+                    b.HasIndex("PublishedAtUtc", "Id")
+                        .HasDatabaseName("IX_SiteEvaluations_Public")
+                        .HasFilter("\"Publication\" = 2 AND \"CustomerUserId\" IS NOT NULL");
+
+                    b.ToTable("SiteEvaluations", "cleancheck", t =>
+                        {
+                            t.HasCheckConstraint("CK_SiteEvaluations_Stars", "\"Stars\" BETWEEN 1 AND 5 AND ((\"Kind\" = 0 AND \"CleanlinessStars\" IS NULL AND \"ThoroughnessStars\" IS NULL AND \"ChecklistStars\" IS NULL) OR (\"Kind\" = 1 AND \"CleanlinessStars\" IS NOT NULL AND \"CleanlinessStars\" BETWEEN 1 AND 5 AND \"ThoroughnessStars\" IS NOT NULL AND \"ThoroughnessStars\" BETWEEN 1 AND 5 AND \"ChecklistStars\" IS NOT NULL AND \"ChecklistStars\" BETWEEN 1 AND 5))");
+                            t.HasCheckConstraint("CK_SiteEvaluations_Period", "(\"Kind\" = 0 AND EXTRACT(ISODOW FROM \"PeriodStart\") = 1 AND \"PeriodEnd\" = \"PeriodStart\" + 6) OR (\"Kind\" = 1 AND EXTRACT(DAY FROM \"PeriodStart\") = 1 AND \"PeriodEnd\" = (\"PeriodStart\" + INTERVAL '1 month' - INTERVAL '1 day')::date)");
+                            t.HasCheckConstraint("CK_SiteEvaluations_Publication", "\"Publication\" BETWEEN 0 AND 3 AND ((\"Kind\" = 0 AND \"Publication\" = 0) OR \"Kind\" = 1) AND ((\"Publication\" = 2 AND \"PublishedAtUtc\" IS NOT NULL) OR (\"Publication\" <> 2 AND \"PublishedAtUtc\" IS NULL)) AND (\"Publication\" IN (1,2) OR \"PublicComment\" IS NULL)");
+                            t.HasCheckConstraint("CK_SiteEvaluations_Revision", "\"Revision\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("Smartclean.Domain.Entities.Product.Category", b =>
                 {
                     b.Property<int>("Id")
@@ -1387,6 +1470,25 @@ namespace Smartclean.infrastructure.Migrations
 
                     b.Navigation("CheckedByParticipant");
 
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.SiteEvaluation", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("FK_SiteEvaluations_Customer");
+
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.CleaningLocation", "Location")
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "LocationId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SiteEvaluations_Location");
+
+                    b.Navigation("Location");
                 });
 
             modelBuilder.Entity("Smartclean.Domain.Entities.Product.Photo", b =>

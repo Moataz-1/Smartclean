@@ -71,6 +71,7 @@ public sealed class CleaningWorkflowIntegrationTests(PostgreSqlDatabaseFixture d
         {
             await using var cleanup = Database.CreateDbContext();
             var ids = new[] { a.Id, b.Id };
+            await cleanup.SiteEvaluations.Where(x => ids.Contains(x.CompanyId)).ExecuteDeleteAsync();
             var runs = cleanup.CleaningExecutions.Where(x => ids.Contains(x.CompanyId)).Select(x => x.Id);
             var plans = cleanup.CleaningPlans.Where(x => ids.Contains(x.CompanyId)).Select(x => x.Id);
             await cleanup.CleaningExecutionChecks.Where(x => runs.Contains(x.ExecutionId)).ExecuteDeleteAsync();
@@ -297,6 +298,165 @@ public sealed class CleaningWorkflowIntegrationTests(PostgreSqlDatabaseFixture d
         Assert.Equal(200, (await repo.GetLocationsAsync(s.Customer, new() { PageSize = 50 }, default)).StatusCode);
         Assert.Equal(small, counter.Count);
         Assert.InRange(small, 1, 3);
+    });
+
+    private static EvaluationWriteDTO Weekly() => new()
+    {
+        Kind = EvaluationKind.Weekly, PeriodStart = new(2026, 12, 28), Stars = 3, Comment = "Intern: Küche"
+    };
+
+    private static EvaluationWriteDTO Monthly(bool consent = true) => new()
+    {
+        Kind = EvaluationKind.Monthly, PeriodStart = new(2027, 1, 1), Stars = 2,
+        CleanlinessStars = 2, ThoroughnessStars = 3, ChecklistStars = 2, Comment = "Privater Hinweis",
+        ConsentToPublish = consent, PublicComment = consent ? "Öffentlicher Hinweis" : null
+    };
+
+    [Fact]
+    public Task EvaluationSchedule_OptionalWeek_ContractScope_AlreadySubmitted_NoNPlusOne() => WithScenario(async s =>
+    {
+        var counter = new QueryCounter();
+        await using var db = Database.CreateDbContext(counter);
+        var repo = new EvaluationWorkflowRepository(db, s.Clock);
+        var q = new EvaluationScheduleParams { Kind = EvaluationKind.Weekly, PageSize = 1 };
+        var first = Json(await repo.ScheduleAsync(s.Customer, q, default));
+        Assert.Equal(1, first.GetProperty("totalCount").GetInt32());
+        var row = first.GetProperty("data")[0];
+        Assert.False(row.GetProperty("required").GetBoolean());
+        Assert.True(row.GetProperty("canSubmit").GetBoolean());
+        var count = counter.Count;
+        counter.Count = 0;
+        q.PageSize = 50;
+        Assert.Equal(200, (await repo.ScheduleAsync(s.Customer, q, default)).StatusCode);
+        Assert.Equal(count, counter.Count);
+        Assert.InRange(count, 1, 3);
+        Assert.Equal(201, (await repo.SubmitAsync(s.Customer, s.Company, s.Location, Weekly(), default)).StatusCode);
+        var submitted = Json(await repo.ScheduleAsync(s.Customer, q, default)).GetProperty("data")[0];
+        Assert.True(submitted.GetProperty("hasEvaluation").GetBoolean());
+        Assert.False(submitted.GetProperty("canSubmit").GetBoolean());
+        Assert.Equal(409, (await repo.SubmitAsync(s.Customer, s.Company, s.SecondLocation, Weekly(), default)).StatusCode);
+        Assert.Equal(0, Json(await repo.ScheduleAsync(s.Other, q, default)).GetProperty("totalCount").GetInt32());
+        Assert.Equal(403, (await repo.ScheduleAsync(s.Employee, q, default)).StatusCode);
+        s.Clock.Now = s.Clock.Now.AddDays(7);
+        Assert.Equal(409, (await repo.SubmitAsync(s.Customer, s.Company, s.Location, Weekly(), default)).StatusCode);
+    });
+
+    [Fact]
+    public Task Evaluation_OnlyApprovedCustomer_ValidPeriodAndStars_RevocationImmediate() => WithScenario(async s =>
+    {
+        await using var db = Database.CreateDbContext();
+        var repo = new EvaluationWorkflowRepository(db, s.Clock);
+        Assert.Equal(403, (await repo.SubmitAsync(s.Admin, s.Company, s.Location, Weekly(), default)).StatusCode);
+        Assert.Equal(403, (await repo.SubmitAsync(s.Employee, s.Company, s.Location, Weekly(), default)).StatusCode);
+        Assert.Equal(404, (await repo.SubmitAsync(s.Other, s.Company, s.Location, Weekly(), default)).StatusCode);
+        var invalid = Weekly(); invalid.Stars = 6;
+        Assert.Equal(400, (await repo.SubmitAsync(s.Customer, s.Company, s.Location, invalid, default)).StatusCode);
+        invalid = Weekly(); invalid.ConsentToPublish = true;
+        Assert.Equal(400, (await repo.SubmitAsync(s.Customer, s.Company, s.Location, invalid, default)).StatusCode);
+        invalid = Weekly(); invalid.PeriodStart = Day;
+        Assert.Equal(400, (await repo.SubmitAsync(s.Customer, s.Company, s.Location, invalid, default)).StatusCode);
+        await db.CustomerLocationAccesses.Where(x => x.LocationId == s.Location).ExecuteDeleteAsync();
+        Assert.Equal(404, (await repo.SubmitAsync(s.Customer, s.Company, s.Location, Weekly(), default)).StatusCode);
+        await db.Users.Where(x => x.Id == s.Customer.UserId).ExecuteUpdateAsync(set => set.SetProperty(x => x.IsApproved, false));
+        Assert.Equal(403, (await repo.ListAsync(s.Customer, s.Company, s.SecondLocation, new(), default)).StatusCode);
+    });
+
+    [Fact]
+    public Task MonthlyEvaluation_RequiredDetailed_ConsentPending_PublicProjection_Withdrawal() => WithScenario(async s =>
+    {
+        s.Clock.Now = new(2027, 3, 1, 12, 0, 0, TimeSpan.Zero);
+        await using var db = Database.CreateDbContext();
+        var repo = new EvaluationWorkflowRepository(db, s.Clock);
+        var schedule = Json(await repo.ScheduleAsync(s.Customer, new() { Kind = EvaluationKind.Monthly, PeriodStart = new(2027, 1, 1) }, default));
+        var row = schedule.GetProperty("data")[0];
+        Assert.True(row.GetProperty("required").GetBoolean());
+        Assert.True(row.GetProperty("overdue").GetBoolean());
+        Assert.True(row.GetProperty("canSubmit").GetBoolean());
+        var invalid = Monthly(); invalid.ChecklistStars = null;
+        Assert.Equal(400, (await repo.SubmitAsync(s.Customer, s.Company, s.Location, invalid, default)).StatusCode);
+        var review = Payload<EvaluationDTO>(await repo.SubmitAsync(s.Customer, s.Company, s.Location, Monthly(), default), 201);
+        Assert.Equal(ReviewPublication.Pending, review.Publication);
+        Assert.Equal(new DateOnly(2027, 1, 31), review.PeriodEnd);
+        Assert.Equal(409, (await repo.SubmitAsync(s.Customer, s.Company, s.Location, Monthly(), default)).StatusCode);
+        Assert.Equal(0, Json(await repo.PublicAsync(new(), default)).GetProperty("totalCount").GetInt32());
+        var publish = new EvaluationPublicationDTO { Publish = true, Revision = review.Revision };
+        Assert.Equal(403, (await repo.PublicationAsync(s.Customer, s.Company, s.Location, review.Id, publish, default)).StatusCode);
+        Assert.Equal(404, (await repo.PublicationAsync(s.Admin, s.Company, s.SecondLocation, review.Id, publish, default)).StatusCode);
+        var published = Payload<EvaluationDTO>(await repo.PublicationAsync(s.Admin, s.Company, s.Location, review.Id, publish, default));
+        Assert.Equal(ReviewPublication.Published, published.Publication);
+        var publicPage = Json(await repo.PublicAsync(new(), default));
+        Assert.Equal(1, publicPage.GetProperty("totalCount").GetInt32());
+        Assert.Equal(2m, publicPage.GetProperty("averageStars").GetDecimal());
+        var publicRow = publicPage.GetProperty("data")[0];
+        Assert.Equal(new[] { "comment", "month", "stars" }, publicRow.EnumerateObject().Select(x => x.Name).Order().ToArray());
+        Assert.Equal("Öffentlicher Hinweis", publicRow.GetProperty("comment").GetString());
+        Assert.DoesNotContain("Privater Hinweis", publicPage.GetRawText());
+        Assert.Equal(409, (await repo.PublicationAsync(s.Admin, s.Company, s.Location, review.Id, publish, default)).StatusCode);
+        var hidden = Payload<EvaluationDTO>(await repo.PublicationAsync(s.Customer, s.Company, s.Location, review.Id,
+            new() { Publish = false, Revision = published.Revision }, default));
+        Assert.Equal(ReviewPublication.Hidden, hidden.Publication);
+        Assert.Null(hidden.PublicComment);
+        Assert.Equal("Privater Hinweis", hidden.Comment);
+        Assert.Equal(0, Json(await repo.PublicAsync(new(), default)).GetProperty("totalCount").GetInt32());
+    });
+
+    [Fact]
+    public Task Evaluation_EmployeeOnlyActuallyCompletedPeriod_WithoutPublicationData() => WithScenario(async s =>
+    {
+        await using var db = Database.CreateDbContext();
+        var workflow = new CleaningWorkflowRepository(db, s.Clock);
+        await Approved(workflow, s);
+        var run = Payload<DailyCleaningDTO>(await workflow.StartAsync(s.Employee, s.Company, s.Location, default), 201);
+        foreach (var item in run.Items)
+            Payload<DailyCleaningDTO>(await workflow.CheckAsync(s.Employee, s.Company, s.Location, run.ExecutionId!.Value,
+                item.CheckId!.Value, new() { IsDone = true }, default));
+        Payload<DailyCleaningDTO>(await workflow.SignAsync(s.Employee, s.Company, s.Location, run.ExecutionId!.Value,
+            new() { Confirmed = true }, default));
+        s.Clock.Now = new(2027, 2, 1, 12, 0, 0, TimeSpan.Zero);
+        var repo = new EvaluationWorkflowRepository(db, s.Clock);
+        Assert.Equal(201, (await repo.SubmitAsync(s.Customer, s.Company, s.Location, Monthly(false), default)).StatusCode);
+        var result = await repo.ListAsync(s.Employee, s.Company, s.Location, new(), default);
+        Assert.Equal(200, result.StatusCode);
+        var row = Json(result).GetProperty("data")[0];
+        Assert.Equal(2, row.GetProperty("stars").GetInt32());
+        Assert.False(row.TryGetProperty("customerUserId", out _));
+        Assert.False(row.TryGetProperty("publication", out _));
+        Assert.False(row.TryGetProperty("publicComment", out _));
+        Assert.Equal(404, (await repo.ListAsync(s.Second, s.Company, s.Location, new(), default)).StatusCode);
+    });
+
+    [Fact]
+    public Task Evaluation_ConcurrentSubmission_OneSitePeriod() => WithScenario(async s =>
+    {
+        async Task<WorkflowResult> Submit()
+        {
+            await using var db = Database.CreateDbContext();
+            return await new EvaluationWorkflowRepository(db, s.Clock).SubmitAsync(s.Customer, s.Company, s.Location, Weekly(), default);
+        }
+        var results = await Task.WhenAll(Submit(), Submit());
+        Assert.Single(results, x => x.StatusCode == 201);
+        Assert.Single(results, x => x.StatusCode == 409);
+        await using var check = Database.CreateDbContext();
+        Assert.Equal(1, await check.SiteEvaluations.CountAsync(x => x.CompanyId == s.Company));
+    });
+
+    [Fact]
+    public Task Evaluation_NoConsentNeverPublishes_DeletedCustomerHidesPublicReview() => WithScenario(async s =>
+    {
+        s.Clock.Now = new(2027, 3, 1, 12, 0, 0, TimeSpan.Zero);
+        await using var db = Database.CreateDbContext();
+        var repo = new EvaluationWorkflowRepository(db, s.Clock);
+        var privateReview = Payload<EvaluationDTO>(await repo.SubmitAsync(s.Customer, s.Company, s.Location, Monthly(false), default), 201);
+        Assert.Equal(409, (await repo.PublicationAsync(s.Admin, s.Company, s.Location, privateReview.Id,
+            new() { Publish = true, Revision = privateReview.Revision }, default)).StatusCode);
+        var next = Monthly(); next.PeriodStart = new(2027, 2, 1);
+        var review = Payload<EvaluationDTO>(await repo.SubmitAsync(s.Customer, s.Company, s.Location, next, default), 201);
+        Payload<EvaluationDTO>(await repo.PublicationAsync(s.Admin, s.Company, s.Location, review.Id,
+            new() { Publish = true, Revision = review.Revision }, default));
+        db.ChangeTracker.Clear();
+        await db.Users.Where(x => x.Id == s.Customer.UserId).ExecuteDeleteAsync();
+        Assert.Equal(0, Json(await repo.PublicAsync(new(), default)).GetProperty("totalCount").GetInt32());
+        Assert.Equal(2, await db.SiteEvaluations.CountAsync(x => x.CompanyId == s.Company && x.CustomerUserId == null));
     });
 
     private sealed class QueryCounter : DbCommandInterceptor

@@ -41,6 +41,7 @@ public static class RepositoryServiceExtensions
         services.AddScoped<IEmployeeAssignmentService, EmployeeAssignmentService>();
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<ICleaningWorkflow, CleaningWorkflowRepository>();
+        services.AddScoped<IEvaluationWorkflow, EvaluationWorkflowRepository>();
         return services;
     }
 }

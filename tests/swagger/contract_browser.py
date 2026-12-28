@@ -81,6 +81,11 @@ class Swagger:
         print(f"{'PASS' if actual == status else 'FAIL'} | {label} | {method} {target} | expected {status}, actual {actual}", flush=True)
         if actual != status:
             raise AssertionError(f"{label}: expected {status}, got {actual}")
+        if response.headers.get("content-type", "").startswith("image/png"):
+            png = response.body()
+            assert png.startswith(b"\x89PNG\r\n\x1a\n")
+            (OUTPUT / "smartclean-bewertungen.png").write_bytes(png)
+            return None, response.headers
         try:
             payload = response.json()
         except ValueError:
@@ -342,14 +347,15 @@ def run(browser):
         for site in (pc, pd):
             admin.call("Kunde erhält Standortzugriff", "POST", LOCATIONS + "/{locationId}/customers", 200,
                        params=site, body={"companyCustomerId": member})
-        contract_body = {"contractNumber": "SWAGGER-CC08-A", "startDate": yesterday.isoformat()}
+        previous_month = (today.replace(day=1) - timedelta(days=1)).replace(day=1)
+        contract_body = {"contractNumber": "SWAGGER-CC08-A", "startDate": previous_month.isoformat()}
         contract_new, _ = admin.call("Aktiven Reinigungsvertrag vorbereiten", "POST", CONTRACTS, 201,
                                      params=ca, body=contract_body)
         cc = dict(ca, contractId=contract_new["id"])
         for location in (lc, ld):
             admin.call("Vertragsstandort hinzufügen", "POST", CONTRACTS + "/{contractId}/locations", 201,
                        params=cc, body={"locationId": location, "agreedMonthlyRevenue": 500.00,
-                                        "startDate": yesterday.isoformat()})
+                                        "startDate": previous_month.isoformat()})
         admin.call("Reinigungsvertrag aktivieren", "PUT", CONTRACTS + "/{contractId}/status", 200,
                    params=cc, body={"status": 1})
         for worker_id in (employee, second):
@@ -457,6 +463,54 @@ def run(browser):
             upcoming, _ = worker.call("Neue Version in Vorschau", "GET", daily, 200, params=pc,
                                       query={"onDate": tomorrow.isoformat()})
             assert upcoming["planId"] == change["id"] and upcoming["executionId"] is None and not upcoming["canStart"]
+            # CC-09–11: completed calendar periods, scoped evaluations,
+            # explicit public consent and anonymous read-only page.
+            schedule = "/api/cleancheck/evaluation-schedule"
+            evaluations = scoped + "/evaluations"
+            pub = evaluations + "/{evaluationId}/publication"
+            reviews = "/api/cleancheck/public/reviews"
+            past_week = today - timedelta(days=today.weekday() + 7)
+            week = {"kind": 0, "periodStart": past_week.isoformat(), "stars": 4,
+                    "comment": "Interner Wochenhinweis"}
+            month = {"kind": 1, "periodStart": previous_month.isoformat(), "stars": 2,
+                     "cleanlinessStars": 2, "thoroughnessStars": 3, "checklistStars": 2,
+                     "comment": "Nur intern", "consentToPublish": True, "publicComment": "Öffentlicher Hinweis"}
+            visitor = Swagger(browser)
+            try:
+                empty, _ = visitor.call("Anonyme öffentliche Seite zunächst leer", "GET", reviews, 200)
+                assert empty["totalCount"] == 0
+                visitor.call("Besucher darf keine Bewertung abgeben", "POST", evaluations, 401, params=pc, body=week)
+                visitor.call("Ein gemeinsamer QR-Code", "GET", reviews + "/qr", 200)
+                due, _ = customer.call("Monatsbewertung je Vertragsstandort fällig", "GET", schedule, 200,
+                                       capture="09-bewertungszeitraum.png")
+                assert {x["locationId"] for x in due["data"]} == {lc, ld}
+                assert all(x["required"] and x["canSubmit"] for x in due["data"])
+                outsider.call("Fremde Bewertung ablehnen", "POST", evaluations, 404, params=pc, body=week)
+                worker.call("Mitarbeiter darf keine Kundenbewertung abgeben", "POST", evaluations, 403, params=pc, body=week)
+                customer.call("Ungültige Sterne ablehnen", "POST", evaluations, 400, params=pc, body=dict(week, stars=6))
+                customer.call("Wochenbewertung freiwillig abgeben", "POST", evaluations, 201, params=pc, body=week)
+                customer.call("Doppelte Wochenbewertung ablehnen", "POST", evaluations, 409, params=pc, body=week)
+                rated, _ = customer.call("Detaillierte Monatsbewertung mit Einwilligung", "POST", evaluations, 201, params=pc, body=month)
+                assert rated["publication"] == 1
+                ep = dict(pc, evaluationId=rated["id"])
+                visitor.call("Nicht freigegebene Bewertung bleibt unsichtbar", "GET", reviews, 200)
+                customer.call("Kunde darf selbst nicht veröffentlichen", "PUT", pub, 403, params=ep,
+                              body={"publish": True, "revision": rated["revision"]})
+                published, _ = admin.call("Administrator veröffentlicht freigegebene Monatsbewertung", "PUT", pub, 200,
+                                          params=ep, body={"publish": True, "revision": rated["revision"]})
+                page, _ = visitor.call("Öffentliche Bewertung anonymisiert", "GET", reviews, 200, capture="11-oeffentliche-bewertung.png")
+                assert page["totalCount"] == 1 and page["averageStars"] == 2
+                assert set(page["data"][0]) == {"month", "stars", "comment"} and page["data"][0]["comment"] == "Öffentlicher Hinweis"
+                internal, _ = customer.call("Kunde sieht private Bewertungen am Standort", "GET", evaluations, 200, params=pc)
+                assert internal["totalCount"] == 2
+                worker_history, _ = worker.call("Mitarbeiter sieht keine fremden Bewertungszeiträume", "GET", evaluations, 200, params=pc)
+                assert worker_history["totalCount"] == 0
+                customer.call("Einwilligung zur Veröffentlichung zurückziehen", "PUT", pub, 200, params=ep,
+                              body={"publish": False, "revision": published["revision"]})
+                hidden, _ = visitor.call("Zurückgezogener Text nicht öffentlich", "GET", reviews, 200)
+                assert hidden["totalCount"] == 0
+            finally:
+                visitor.close()
             admin.call("Standortzugriff entziehen", "DELETE", LOCATIONS + "/{locationId}/customers/{companyCustomerId}",
                        200, params=dict(pc, companyCustomerId=member))
             customer.call("Entzogener Zugriff wirkt sofort", "GET", daily, 404, params=pc)

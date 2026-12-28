@@ -90,6 +90,7 @@ public static class ServiceCollectionExtensions
             return new PhysicalFileProvider(
                 Path.GetFullPath(webRootPath));
         });
+        services.AddSingleton<Smartclean.API.Helper.PublicReviewQr>();
         services.AddSmartcleanSwagger();
         services.AddAutoMapper(_ => { }, AppDomain.CurrentDomain.GetAssemblies());
         services.AddSmartcleanRateLimiting();

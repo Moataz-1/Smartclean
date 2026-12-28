@@ -19,6 +19,8 @@ public sealed class GermanSwaggerLabels : IOperationFilter, ISchemaFilter
         "CleanCheckAccess" => "Standortzugriff",
         "CleaningPlans" => "Reinigungspläne",
         "CleaningExecutions" => "Reinigungsdurchführung",
+        "Evaluations" => "Standortbewertungen",
+        "PublicReviews" => "Öffentliche Bewertungen",
         "Email" => "E-Mails",
         "Error" => "Fehlermeldungen",
         "Products" => "Produkte",
@@ -29,6 +31,19 @@ public sealed class GermanSwaggerLabels : IOperationFilter, ISchemaFilter
     private static readonly IReadOnlyDictionary<string, string> Fields =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
+            ["kind"] = "0 = Wochenbewertung, 1 = Monatsbewertung.",
+            ["periodStart"] = "Erster Tag des abgeschlossenen Bewertungszeitraums (Montag oder Monatserster).",
+            ["periodEnd"] = "Letzter Tag des Bewertungszeitraums.",
+            ["stars"] = "Gesamtbewertung von 1 bis 5 Sternen.",
+            ["cleanlinessStars"] = "Sauberkeit, 1 bis 5 Sterne (monatlich).",
+            ["thoroughnessStars"] = "Gründlichkeit, 1 bis 5 Sterne (monatlich).",
+            ["checklistStars"] = "Erfüllung der vereinbarten Checkliste, 1 bis 5 Sterne (monatlich).",
+            ["comment"] = "Interner Kommentar zur Reinigungsqualität.",
+            ["consentToPublish"] = "Ausdrückliche Einwilligung zur anonymen Veröffentlichung (nur monatlich).",
+            ["publicComment"] = "Separater, zur Veröffentlichung bestimmter Kommentar ohne personenbezogene Daten.",
+            ["publication"] = "0 = Privat, 1 = Prüfung ausstehend, 2 = Veröffentlicht, 3 = Ausgeblendet.",
+            ["evaluationId"] = "Numerische Kennung der Standortbewertung.",
+            ["publish"] = "Freigeben (true) oder ausblenden bzw. Einwilligung zurückziehen (false).",
             ["id"] = "Eindeutige Kennung des Datensatzes.",
             ["userId"] = "Kennung des Benutzerkontos (GUID).",
             ["employeeUserId"] = "Kennung des Mitarbeiterkontos (GUID).",
@@ -176,6 +191,11 @@ public sealed class GermanSwaggerLabels : IOperationFilter, ISchemaFilter
             ["CleaningPlanItemWriteDTO"] = "Reinigungsaufgabe",
             ["CleaningPlanApprovalDTO"] = "Reinigungsplan genehmigen",
             ["CleaningFrequency"] = "Reinigungsintervall",
+            ["EvaluationKind"] = "Bewertungsintervall",
+            ["EvaluationWriteDTO"] = "Bewertung abgeben",
+            ["EvaluationPageParams"] = "Bewertungsübersicht",
+            ["EvaluationScheduleParams"] = "Bewertungszeitraum",
+            ["EvaluationPublicationDTO"] = "Veröffentlichungsentscheidung",
             ["CleaningCheckWriteDTO"] = "Aufgabe bestätigen",
             ["CleaningSignatureDTO"] = "Persönliche Reinigungsbestätigung",
             ["AccessibleLocationDTO"] = "Berechtigter Reinigungsstandort",
@@ -254,7 +274,11 @@ public sealed class GermanSwaggerLabels : IOperationFilter, ISchemaFilter
             schema.Title = title;
         }
 
-        if (context.Type.Name == "CleaningFrequency")
+        if (context.Type.Name == "EvaluationKind")
+        {
+            schema.Description = "0 = wöchentlich, 1 = monatlich.";
+        }
+        else if (context.Type.Name == "CleaningFrequency")
         {
             schema.Description = "0 = täglich, 1 = wöchentlich, 2 = monatlich.";
         }

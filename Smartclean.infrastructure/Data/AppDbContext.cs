@@ -41,6 +41,8 @@ namespace Smartclean.infrastructure.Data
         public DbSet<CleaningExecutionParticipant> CleaningExecutionParticipants { get; set; }
         public DbSet<CleaningExecutionCheck> CleaningExecutionChecks { get; set; }
 
+        public DbSet<SiteEvaluation> SiteEvaluations { get; set; }
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
