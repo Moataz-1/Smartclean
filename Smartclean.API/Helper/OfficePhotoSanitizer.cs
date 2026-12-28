@@ -23,8 +23,8 @@ public static class OfficePhotoSanitizer
                 return null;
             var info = codec.Info;
             if (info.Width is < 1 or > 4096 || info.Height is < 1 or > 4096 ||
-                (long)info.Width * info.Height > 8000000 || codec.FrameCount != 1) return null;
-            var pixelInfo = new SKImageInfo(info.Width, info.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
+                (long)info.Width * info.Height > 8000000 || codec.FrameCount > 1) return null;
+            var pixelInfo = new SKImageInfo(info.Width, info.Height, SKColorType.Rgba8888, info.AlphaType == SKAlphaType.Opaque ? SKAlphaType.Opaque : SKAlphaType.Premul);
             using var decoded = new SKBitmap(pixelInfo);
             if (codec.GetPixels(pixelInfo, decoded.GetPixels()) != SKCodecResult.Success) return null;
             double scale = Math.Min(1d, 1280d / Math.Max(info.Width, info.Height));

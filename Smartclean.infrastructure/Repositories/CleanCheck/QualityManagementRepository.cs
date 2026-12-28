@@ -42,7 +42,7 @@ public sealed class QualityManagementRepository(AppDbContext db, TimeProvider cl
     private IQueryable<CleaningLocation> Sites(CleanCheckActor a)
     {
         var today = Today;
-        var q = db.CleaningLocations.AsNoTracking().Where(x => x.IsActive && x.Company.IsActive);
+        var q = db.CleaningLocations.Where(x => x.IsActive && x.Company.IsActive);
         if (Admin(a)) return q;
         if (a.Role == AppRoles.Customer)
             return q.Where(x => db.CustomerLocationAccesses.Any(r => r.CompanyId == x.CompanyId && r.LocationId == x.Id &&
@@ -163,7 +163,7 @@ public sealed class QualityManagementRepository(AppDbContext db, TimeProvider cl
         Write(async () =>
         {
             if (!await Current(a, ct)) return Forbidden();
-            var x = await Complaints(a, c, l).SingleOrDefaultAsync(x => x.Id == id, ct);
+            var x = await Complaints(a, c, l).AsTracking().SingleOrDefaultAsync(x => x.Id == id, ct);
             if (x is null) return Missing();
             if (d.Status is null || !Enum.IsDefined(d.Status.Value) || d.Note?.Length > 1000 || d.Revision < 1)
                 return Fail(400, "Status oder Revision ungültig");
@@ -187,7 +187,7 @@ public sealed class QualityManagementRepository(AppDbContext db, TimeProvider cl
         Write(async () =>
         {
             if (!Admin(a) || !await Current(a, ct)) return Forbidden();
-            var x = await Complaints(a, c, l).SingleOrDefaultAsync(x => x.Id == id, ct);
+            var x = await Complaints(a, c, l).AsTracking().SingleOrDefaultAsync(x => x.Id == id, ct);
             if (x is null) return Missing();
             if (x.Revision != d.Revision || x.Status is ComplaintStatus.Closed or ComplaintStatus.Resolved)
                 return Conflict("Veraltete Revision oder abgeschlossene Reklamation");
@@ -211,7 +211,7 @@ public sealed class QualityManagementRepository(AppDbContext db, TimeProvider cl
         Write(async () =>
         {
             if (!Admin(a) || !await Current(a, ct)) return Forbidden();
-            var x = await Complaints(a, c, l).SingleOrDefaultAsync(x => x.Id == id, ct);
+            var x = await Complaints(a, c, l).AsTracking().SingleOrDefaultAsync(x => x.Id == id, ct);
             if (x is null) return Missing();
             if (x.Revision != d.Revision || !x.RequiresVisit || x.VisitCompletedAtUtc != null) return Conflict("Kein offener Kontrollbesuch");
             if (string.IsNullOrWhiteSpace(d.Note) || d.Note.Length > 1000) return Fail(400, "Besuchsnotiz erforderlich");
