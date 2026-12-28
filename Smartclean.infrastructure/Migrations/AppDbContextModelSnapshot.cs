@@ -831,6 +831,8 @@ namespace Smartclean.infrastructure.Migrations
 
                     b.HasAlternateKey("Id", "PlanId");
 
+                    b.HasAlternateKey("CompanyId", "LocationId", "Id");
+
                     b.HasIndex("CompanyId", "LocationId", "WorkDate")
                         .IsUnique()
                         .HasDatabaseName("IX_CleaningExecutions_Location_Date");
@@ -1058,6 +1060,250 @@ namespace Smartclean.infrastructure.Migrations
                             t.HasCheckConstraint("CK_SiteEvaluations_Period", "(\"Kind\" = 0 AND EXTRACT(ISODOW FROM \"PeriodStart\") = 1 AND \"PeriodEnd\" = \"PeriodStart\" + 6) OR (\"Kind\" = 1 AND EXTRACT(DAY FROM \"PeriodStart\") = 1 AND \"PeriodEnd\" = (\"PeriodStart\" + INTERVAL '1 month' - INTERVAL '1 day')::date)");
                             t.HasCheckConstraint("CK_SiteEvaluations_Publication", "\"Publication\" BETWEEN 0 AND 3 AND ((\"Kind\" = 0 AND \"Publication\" = 0) OR \"Kind\" = 1) AND ((\"Publication\" = 2 AND \"PublishedAtUtc\" IS NOT NULL) OR (\"Publication\" <> 2 AND \"PublishedAtUtc\" IS NULL)) AND (\"Publication\" IN (1,2) OR \"PublicComment\" IS NULL)");
                             t.HasCheckConstraint("CK_SiteEvaluations_Revision", "\"Revision\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CleaningComplaint", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("LocationId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ExecutionId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("CustomerUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("AssignedEmployeeUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Category")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("IssueKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ResponseDueAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("FirstResponseAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ResolvedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("RequiresVisit")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("VisitCompletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "LocationId", "CreatedAtUtc", "Id")
+                        .HasDatabaseName("IX_CleaningComplaints_Site_Date");
+
+                    b.HasIndex("CompanyId", "LocationId", "Category", "IssueKey", "CreatedAtUtc")
+                        .HasDatabaseName("IX_CleaningComplaints_Repeat");
+
+                    b.HasIndex("AssignedEmployeeUserId")
+                        .HasDatabaseName("IX_CleaningComplaints_Assigned");
+
+                    b.HasIndex("CustomerUserId")
+                        .HasDatabaseName("IX_CleaningComplaints_Customer");
+
+                    b.HasIndex("CompanyId", "LocationId", "ExecutionId")
+                        .HasDatabaseName("IX_CleaningComplaints_Execution");
+
+                    b.HasIndex("ResponseDueAtUtc")
+                        .HasDatabaseName("IX_CleaningComplaints_Due");
+
+                    b.ToTable("CleaningComplaints", "cleancheck", t =>
+                        {
+                            t.HasCheckConstraint("CK_CleaningComplaints_Range", "\"Category\" BETWEEN 0 AND 6 AND \"Status\" BETWEEN 0 AND 5 AND \"Revision\" > 0");
+                            t.HasCheckConstraint("CK_CleaningComplaints_Times", "\"ResponseDueAtUtc\" >= \"CreatedAtUtc\" AND (\"FirstResponseAtUtc\" IS NULL OR \"FirstResponseAtUtc\" >= \"CreatedAtUtc\") AND (\"ResolvedAtUtc\" IS NULL OR \"ResolvedAtUtc\" >= \"CreatedAtUtc\") AND (\"ClosedAtUtc\" IS NULL OR \"ClosedAtUtc\" >= \"ResolvedAtUtc\")");
+                            t.HasCheckConstraint("CK_CleaningComplaints_Visit", "\"VisitCompletedAtUtc\" IS NULL OR \"RequiresVisit\"");
+                        });
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.ComplaintEvent", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ComplaintId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ActorUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ComplaintId", "Revision")
+                        .IsUnique()
+                        .HasDatabaseName("IX_ComplaintEvents_Revision");
+
+                    b.HasIndex("ActorUserId")
+                        .HasDatabaseName("IX_ComplaintEvents_Actor");
+
+                    b.ToTable("ComplaintEvents", "cleancheck", t =>
+                        {
+                            t.HasCheckConstraint("CK_ComplaintEvents_Range", "\"Status\" BETWEEN 0 AND 5 AND \"Revision\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.OfficeInspection", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("LocationId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("Month")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("InspectedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("InspectorUserId")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "LocationId", "Month")
+                        .IsUnique()
+                        .HasDatabaseName("IX_OfficeInspections_Site_Month");
+
+                    b.HasIndex("InspectorUserId")
+                        .HasDatabaseName("IX_OfficeInspections_Inspector");
+
+                    b.ToTable("OfficeInspections", "cleancheck", t =>
+                        {
+                            t.HasCheckConstraint("CK_OfficeInspections_Month", "EXTRACT(DAY FROM \"Month\") = 1");
+                        });
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.OfficeInspectionItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("InspectionId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Area")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Condition")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Observation")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Recommendation")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InspectionId", "Area")
+                        .IsUnique()
+                        .HasDatabaseName("IX_OfficeInspectionItems_Inspection_Area");
+
+                    b.ToTable("OfficeInspectionItems", "cleancheck", t =>
+                        {
+                            t.HasCheckConstraint("CK_OfficeInspectionItems_Range", "\"Area\" BETWEEN 0 AND 5 AND \"Condition\" BETWEEN 0 AND 2");
+                        });
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.OfficeInspectionPhoto", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("integer");
+
+                    b.Property<byte[]>("Jpeg")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_OfficeInspectionPhotos_Item");
+
+                    b.ToTable("OfficeInspectionPhotos", "cleancheck", t =>
+                        {
+                            t.HasCheckConstraint("CK_OfficeInspectionPhotos_Size", "octet_length(\"Jpeg\") BETWEEN 4 AND 1000000");
                         });
                 });
 
@@ -1491,6 +1737,100 @@ namespace Smartclean.infrastructure.Migrations
                     b.Navigation("Location");
                 });
 
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CleaningComplaint", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.CleaningLocation", "Location")
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "LocationId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CleaningComplaints_Location");
+
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.CleaningExecution", "Execution")
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "LocationId", "ExecutionId")
+                        .HasPrincipalKey("CompanyId", "LocationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_CleaningComplaints_Execution");
+
+                    b.HasOne("Smartclean.Domain.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("FK_CleaningComplaints_Customer");
+
+                    b.HasOne("Smartclean.Domain.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("AssignedEmployeeUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("FK_CleaningComplaints_Employee");
+
+                    b.Navigation("Location");
+                    b.Navigation("Execution");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.ComplaintEvent", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.CleaningComplaint", "Complaint")
+                        .WithMany("Events")
+                        .HasForeignKey("ComplaintId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_ComplaintEvents_Complaint");
+
+                    b.HasOne("Smartclean.Domain.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("FK_ComplaintEvents_Actor");
+
+                    b.Navigation("Complaint");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.OfficeInspection", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.CleaningLocation", "Location")
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "LocationId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_OfficeInspections_Location");
+
+                    b.HasOne("Smartclean.Domain.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("InspectorUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("FK_OfficeInspections_Inspector");
+
+                    b.Navigation("Location");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.OfficeInspectionItem", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.OfficeInspection", "Inspection")
+                        .WithMany("Items")
+                        .HasForeignKey("InspectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_OfficeInspectionItems_Inspection");
+
+                    b.Navigation("Inspection");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.OfficeInspectionPhoto", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.OfficeInspectionItem", "Item")
+                        .WithOne("Photo")
+                        .HasForeignKey("Smartclean.Domain.Entities.CleanCheck.OfficeInspectionPhoto", "ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_OfficeInspectionPhotos_Item");
+
+                    b.Navigation("Item");
+                });
+
             modelBuilder.Entity("Smartclean.Domain.Entities.Product.Photo", b =>
                 {
                     b.HasOne("Smartclean.Domain.Entities.Product.Product", null)
@@ -1567,6 +1907,21 @@ namespace Smartclean.infrastructure.Migrations
                 });
 
 
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CleaningComplaint", b =>
+                {
+                    b.Navigation("Events");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.OfficeInspection", b =>
+                {
+                    b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.OfficeInspectionItem", b =>
+                {
+                    b.Navigation("Photo");
+                });
 
 #pragma warning restore 612, 618
         }

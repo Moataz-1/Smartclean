@@ -155,6 +155,25 @@ SQL
 )"
 test "$(psql_test "$source_db" -c 'SELECT count(*) FROM cleancheck."SiteEvaluations"')" = 1
 
+psql_test "$source_db" -c "$(cat <<'SQL'
+INSERT INTO cleancheck."CleaningComplaints"
+    ("CompanyId","LocationId","ExecutionId","Category","Title","IssueKey","Description","Status","CreatedAtUtc","ResponseDueAtUtc","RequiresVisit","Revision")
+SELECT e."CompanyId",e."LocationId",e."Id",3,'Boden','BODEN','Test',0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP + INTERVAL '6 hours',false,1
+FROM cleancheck."CleaningExecutions" e;
+INSERT INTO cleancheck."ComplaintEvents" ("ComplaintId","Status","CreatedAtUtc","Revision")
+SELECT "Id",0,CURRENT_TIMESTAMP,1 FROM cleancheck."CleaningComplaints";
+INSERT INTO cleancheck."OfficeInspections" ("CompanyId","LocationId","Month","InspectedAtUtc")
+SELECT "CompanyId","Id",DATE '2026-01-01',CURRENT_TIMESTAMP FROM cleancheck."CleaningLocations";
+INSERT INTO cleancheck."OfficeInspectionItems" ("InspectionId","Area","Condition","Observation")
+SELECT "Id",0,0,'Test' FROM cleancheck."OfficeInspections";
+INSERT INTO cleancheck."OfficeInspectionPhotos" ("ItemId","Jpeg","CreatedAtUtc")
+SELECT "Id",decode('ffd8ffd9','hex'),CURRENT_TIMESTAMP FROM cleancheck."OfficeInspectionItems";
+SQL
+)"
+for table in CleaningComplaints ComplaintEvents OfficeInspections OfficeInspectionItems OfficeInspectionPhotos; do
+  test "$(psql_test "$source_db" -c "SELECT count(*) FROM cleancheck.\"$table\"")" = 1
+done
+
 echo "PASS: CleanCheck backup test data created."
 archive="$RUNNER_TEMP/smartclean-disposable.dump"
 trap 'rm -f -- "$archive"' EXIT
@@ -183,7 +202,7 @@ fk=$(psql_test "$restore_db" -c "SELECT count(*) FROM pg_constraint WHERE connam
 test "$fk" = 1
 echo "PASS: unique single-role index and restrictive category foreign key survived restore."
 
-for table in Companies CompanyCustomers CleaningLocations CustomerLocationAccess Contracts ContractLocations ContractMonths ContractLocationMonths EmployeeLocationAssignments CleaningPlans CleaningPlanItems CleaningExecutions CleaningExecutionParticipants CleaningExecutionChecks SiteEvaluations; do
+for table in Companies CompanyCustomers CleaningLocations CustomerLocationAccess Contracts ContractLocations ContractMonths ContractLocationMonths EmployeeLocationAssignments CleaningPlans CleaningPlanItems CleaningExecutions CleaningExecutionParticipants CleaningExecutionChecks SiteEvaluations CleaningComplaints ComplaintEvents OfficeInspections OfficeInspectionItems OfficeInspectionPhotos; do
   query="SELECT count(*) || ':' || md5(COALESCE(string_agg(to_jsonb(t)::text, '|' ORDER BY to_jsonb(t)::text), '')) FROM cleancheck.\"$table\" t"
 
   original=$(psql_test "$source_db" -c "$query")
@@ -305,3 +324,7 @@ test "$evaluation_fk" = 2
 evaluation_index=$(psql_test "$restore_db" -c "SELECT count(*) FROM pg_indexes WHERE schemaname = 'cleancheck' AND indexname = 'IX_SiteEvaluations_Site_Period' AND indexdef LIKE 'CREATE UNIQUE INDEX%'")
 test "$evaluation_index" = 1
 echo "PASS: evaluation constraints and unique index survived restore."
+
+quality_indexes=$(psql_test "$restore_db" -c "SELECT count(*) FROM pg_indexes WHERE schemaname = 'cleancheck' AND indexdef LIKE 'CREATE UNIQUE INDEX%' AND indexname IN ('IX_ComplaintEvents_Revision','IX_OfficeInspections_Site_Month','IX_OfficeInspectionItems_Inspection_Area','IX_OfficeInspectionPhotos_Item')")
+test "$quality_indexes" = 4
+echo "PASS: complaint history and monthly office inspection unique indexes survived restore."

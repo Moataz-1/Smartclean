@@ -1,5 +1,8 @@
 """Execute CC-04 regression and CC-05 smoke checks through Swagger, CI only."""
 import json
+import base64
+import struct
+import zlib
 import os
 import pathlib
 import re
@@ -106,6 +109,11 @@ class Swagger:
 
     def close(self):
         self.context.close()
+
+def synthetic_png():
+    def chunk(name, data):
+        return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data) & 0xFFFFFFFF)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(b"\x00\xff\xff\xff")) + chunk(b"IEND", b"")
 
 def created_id(headers):
     location = urlsplit(headers["location"])
@@ -512,6 +520,45 @@ def run(browser):
                 assert hidden["totalCount"] == 0
             finally:
                 visitor.close()
+            # CC-12–14: complaint state machine, repeated issue escalation and private office inspection.
+            complaints = scoped + "/complaints"
+            complaint = {"category": 3, "title": "Boden nicht sauber", "description": "Bitte nacharbeiten", "executionId": eid}
+            outsider.call("Fremde Reklamation blockiert", "POST", complaints, 404, params=pc, body=complaint)
+            customer.call("Urgente Meldung telefonisch", "POST", complaints, 400, params=pc, body=dict(complaint, urgent=True))
+            opened, _ = customer.call("Kunde erfasst Reklamation", "POST", complaints, 201, params=pc, body=complaint)
+            cpq = dict(pc, complaintId=opened["id"])
+            status = complaints + "/{complaintId}/status"
+            ack, _ = admin.call("Administrator bestätigt Reklamation", "PUT", status, 200, params=cpq, body={"revision": opened["revision"], "status": 1})
+            assert ack["firstResponseAtUtc"]
+            assigned, _ = admin.call("Verantwortlichen Mitarbeiter zuordnen", "PUT", complaints + "/{complaintId}/assignment", 200,
+                                     params=cpq, body={"revision": ack["revision"], "employeeUserId": employee})
+            worker2.call("Nicht zugeordneter Mitarbeiter sieht keinen Verlauf", "GET", complaints + "/{complaintId}/history", 404, params=cpq)
+            work, _ = worker.call("Mitarbeiter bearbeitet Reklamation", "PUT", status, 200, params=cpq, body={"revision": assigned["revision"], "status": 2})
+            resolved, _ = worker.call("Mitarbeiter löst Reklamation", "PUT", status, 200, params=cpq,
+                                      body={"revision": work["revision"], "status": 3, "note": "Nachgereinigt"})
+            customer.call("Kunde schließt Reklamation", "PUT", status, 200, params=cpq,
+                          body={"revision": resolved["revision"], "status": 4})
+            repeated, _ = customer.call("Wiederholte Reklamation löst Besuch aus", "POST", complaints, 201, params=pc, body=complaint)
+            assert repeated["requiresVisit"]
+            admin.call("Kontrollbesuch dokumentieren", "PUT", complaints + "/{complaintId}/visit", 200, params=dict(pc, complaintId=repeated["id"]),
+                       body={"revision": repeated["revision"], "note": "Vor Ort kontrolliert"})
+            customer.call("Reklamationsverlauf anzeigen", "GET", complaints + "/{complaintId}/history", 200, params=cpq, capture="12-reklamationsverlauf.png")
+            inspections = scoped + "/office-inspections"
+            inspection_body = {"items": [{"area": i, "condition": 0, "observation": "Geprüft"} for i in range(6)]}
+            customer.call("Kunde darf keine Büroprüfung erfassen", "POST", inspections, 403, params=pc, body=inspection_body)
+            inspection, _ = admin.call("Monatliche Büroprüfung erfassen", "POST", inspections, 201, params=pc, body=inspection_body)
+            assert len(inspection["items"]) == 6
+            ip = dict(pc, inspectionId=inspection["id"])
+            photo = inspections + "/{inspectionId}/items/{itemId}/photo"
+            pp = dict(ip, itemId=inspection["items"][0]["id"])
+            admin.call("Falsches Dateiformat ablehnen", "POST", photo, 400, params=pp, body={"base64Image": "not-an-image"})
+            admin.call("Privates Foto neu kodieren und speichern", "POST", photo, 201, params=pp,
+                       body={"base64Image": base64.b64encode(synthetic_png()).decode()})
+            outsider.call("Fremdes Foto bleibt privat", "GET", photo, 404, params=pp)
+            _, headers = customer.call("Berechtigter Kunde sieht JPEG", "GET", photo, 200, params=pp)
+            assert headers["content-type"].startswith("image/jpeg")
+            result, _ = customer.call("Büroprüfung mit sechs Bereichen", "GET", inspections + "/{inspectionId}", 200, params=ip, capture="14-buero-pruefung.png")
+            assert result["items"][0]["hasPhoto"]
             admin.call("Standortzugriff entziehen", "DELETE", LOCATIONS + "/{locationId}/customers/{companyCustomerId}",
                        200, params=dict(pc, companyCustomerId=member))
             customer.call("Entzogener Zugriff wirkt sofort", "GET", daily, 404, params=pc)

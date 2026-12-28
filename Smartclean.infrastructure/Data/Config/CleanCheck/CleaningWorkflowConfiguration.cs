@@ -80,6 +80,7 @@ public sealed class CleaningExecutionConfiguration : IEntityTypeConfiguration<Cl
         });
         b.HasKey(x => x.Id);
         b.HasAlternateKey(x => new { x.Id, x.PlanId });
+        b.HasAlternateKey(x => new { x.CompanyId, x.LocationId, x.Id });
         b.Property(x => x.CompanyId).HasColumnType("integer");
         b.Property(x => x.LocationId).HasColumnType("integer");
         b.Property(x => x.PlanId).HasColumnType("integer");

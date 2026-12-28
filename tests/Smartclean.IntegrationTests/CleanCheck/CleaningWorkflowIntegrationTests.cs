@@ -71,6 +71,8 @@ public sealed class CleaningWorkflowIntegrationTests(PostgreSqlDatabaseFixture d
         {
             await using var cleanup = Database.CreateDbContext();
             var ids = new[] { a.Id, b.Id };
+            await cleanup.OfficeInspections.Where(x => ids.Contains(x.CompanyId)).ExecuteDeleteAsync();
+            await cleanup.CleaningComplaints.Where(x => ids.Contains(x.CompanyId)).ExecuteDeleteAsync();
             await cleanup.SiteEvaluations.Where(x => ids.Contains(x.CompanyId)).ExecuteDeleteAsync();
             var runs = cleanup.CleaningExecutions.Where(x => ids.Contains(x.CompanyId)).Select(x => x.Id);
             var plans = cleanup.CleaningPlans.Where(x => ids.Contains(x.CompanyId)).Select(x => x.Id);
@@ -457,6 +459,118 @@ public sealed class CleaningWorkflowIntegrationTests(PostgreSqlDatabaseFixture d
         await db.Users.Where(x => x.Id == s.Customer.UserId).ExecuteDeleteAsync();
         Assert.Equal(0, Json(await repo.PublicAsync(new(), default)).GetProperty("totalCount").GetInt32());
         Assert.Equal(2, await db.SiteEvaluations.CountAsync(x => x.CompanyId == s.Company && x.CustomerUserId == null));
+    });
+
+    private static ComplaintCreateDTO Complaint(string title = "Boden nicht sauber") => new()
+    {
+        Category = ComplaintCategory.Floors, Title = title, Description = "Bitte nacharbeiten"
+    };
+
+    [Fact]
+    public Task Complaint_StateMachine_AssignmentHistory_DeadlineScope() => WithScenario(async s =>
+    {
+        await using var db = Database.CreateDbContext();
+        var repo = new QualityManagementRepository(db,s.Clock,new Smartclean.Application.Services.CleanCheck.ComplaintSla());
+        Assert.Equal(404,(await repo.CreateComplaintAsync(s.Other,s.Company,s.Location,Complaint(),default)).StatusCode);
+        Assert.Equal(403,(await repo.CreateComplaintAsync(s.Employee,s.Company,s.Location,Complaint(),default)).StatusCode);
+        var urgent = Complaint(); urgent.Urgent = true;
+        Assert.Equal(400,(await repo.CreateComplaintAsync(s.Customer,s.Company,s.Location,urgent,default)).StatusCode);
+        var badVisit = Complaint(); badVisit.ExecutionId = int.MaxValue;
+        Assert.Equal(404,(await repo.CreateComplaintAsync(s.Customer,s.Company,s.Location,badVisit,default)).StatusCode);
+        var created = Payload<ComplaintDTO>(await repo.CreateComplaintAsync(s.Customer,s.Company,s.Location,Complaint(),default),201);
+        Assert.Equal(ComplaintStatus.Open,created.Status);
+        Assert.False(created.ResponseLate);
+        Assert.Equal(0,Json(await repo.ComplaintsAsync(s.Employee,s.Company,s.Location,new(),default)).GetProperty("totalCount").GetInt32());
+        var ack = Payload<ComplaintDTO>(await repo.UpdateComplaintAsync(s.Admin,s.Company,s.Location,created.Id,
+            new(){Revision=created.Revision,Status=ComplaintStatus.Acknowledged},default));
+        Assert.NotNull(ack.FirstResponseAtUtc);
+        Assert.Equal(409,(await repo.UpdateComplaintAsync(s.Customer,s.Company,s.Location,created.Id,
+            new(){Revision=ack.Revision,Status=ComplaintStatus.Resolved},default)).StatusCode);
+        var assigned = Payload<ComplaintDTO>(await repo.AssignComplaintAsync(s.Admin,s.Company,s.Location,created.Id,
+            new(){Revision=ack.Revision,EmployeeUserId=s.Employee.UserId},default));
+        Assert.Equal(s.Employee.UserId,assigned.AssignedEmployeeUserId);
+        Assert.Equal(404,(await repo.ComplaintEventsAsync(s.Second,s.Company,s.Location,created.Id,new(),default)).StatusCode);
+        var work = Payload<ComplaintDTO>(await repo.UpdateComplaintAsync(s.Employee,s.Company,s.Location,created.Id,
+            new(){Revision=assigned.Revision,Status=ComplaintStatus.InProgress},default));
+        Assert.Null(work.AssignedEmployeeUserId);
+        Assert.Equal(409,(await repo.UpdateComplaintAsync(s.Employee,s.Company,s.Location,created.Id,
+            new(){Revision=assigned.Revision,Status=ComplaintStatus.Resolved},default)).StatusCode);
+        var resolved = Payload<ComplaintDTO>(await repo.UpdateComplaintAsync(s.Employee,s.Company,s.Location,created.Id,
+            new(){Revision=work.Revision,Status=ComplaintStatus.Resolved,Note="Nachgereinigt"},default));
+        var closed = Payload<ComplaintDTO>(await repo.UpdateComplaintAsync(s.Customer,s.Company,s.Location,created.Id,
+            new(){Revision=resolved.Revision,Status=ComplaintStatus.Closed},default));
+        Assert.NotNull(closed.ClosedAtUtc);
+        var reopened = Payload<ComplaintDTO>(await repo.UpdateComplaintAsync(s.Customer,s.Company,s.Location,created.Id,
+            new(){Revision=closed.Revision,Status=ComplaintStatus.Reopened},default));
+        Assert.Null(reopened.ClosedAtUtc);
+        Assert.Equal(ack.FirstResponseAtUtc,reopened.FirstResponseAtUtc);
+        Assert.Equal(7,Json(await repo.ComplaintEventsAsync(s.Customer,s.Company,s.Location,created.Id,new(),default)).GetProperty("totalCount").GetInt32());
+    });
+
+    [Fact]
+    public Task Complaint_RepeatedWithin30Days_VisitAndOverdueEscalation() => WithScenario(async s =>
+    {
+        await using var db = Database.CreateDbContext();
+        var repo = new QualityManagementRepository(db,s.Clock,new Smartclean.Application.Services.CleanCheck.ComplaintSla());
+        var first = Payload<ComplaintDTO>(await repo.CreateComplaintAsync(s.Customer,s.Company,s.Location,Complaint(),default),201);
+        s.Clock.Now = new DateTimeOffset(first.ResponseDueAtUtc.AddMinutes(1));
+        var repeated = Payload<ComplaintDTO>(await repo.CreateComplaintAsync(s.Customer,s.Company,s.Location,Complaint("  BODEN    nicht sauber "),default),201);
+        Assert.True(repeated.RequiresVisit);
+        var attention = Json(await repo.ComplaintsAsync(s.Admin,0,0,new(){NeedsAttention=true},default));
+        Assert.Equal(2,attention.GetProperty("totalCount").GetInt32());
+        var ack = Payload<ComplaintDTO>(await repo.UpdateComplaintAsync(s.Admin,s.Company,s.Location,first.Id,
+            new(){Revision=first.Revision,Status=ComplaintStatus.Acknowledged},default));
+        Assert.True(ack.ResponseLate);
+        var visited = Payload<ComplaintDTO>(await repo.CompleteVisitAsync(s.Admin,s.Company,s.Location,repeated.Id,
+            new(){Revision=repeated.Revision,Note="Besuch durchgeführt"},default));
+        Assert.NotNull(visited.VisitCompletedAtUtc);
+        Assert.Equal(0,Json(await repo.ComplaintsAsync(s.Admin,0,0,new(){NeedsAttention=true},default)).GetProperty("totalCount").GetInt32());
+        s.Clock.Now = s.Clock.Now.AddDays(31);
+        Assert.False(Payload<ComplaintDTO>(await repo.CreateComplaintAsync(s.Customer,s.Company,s.Location,Complaint(),default),201).RequiresVisit);
+    });
+
+    [Fact]
+    public Task OfficeInspection_SixAreas_AdminOnly_PrivatePhoto_OnePerMonth() => WithScenario(async s =>
+    {
+        await using var db = Database.CreateDbContext();
+        var repo = new QualityManagementRepository(db,s.Clock,new Smartclean.Application.Services.CleanCheck.ComplaintSla());
+        var dto = new OfficeInspectionWriteDTO { Items=Enum.GetValues<OfficeArea>().Select(a => new OfficeInspectionItemWriteDTO
+            {Area=a,Condition=OfficeCondition.Good,Observation="Geprüft"}).ToList() };
+        Assert.Equal(403,(await repo.CreateInspectionAsync(s.Customer,s.Company,s.Location,dto,default)).StatusCode);
+        var bad = new OfficeInspectionWriteDTO{Items=dto.Items.Take(5).ToList()};
+        Assert.Equal(400,(await repo.CreateInspectionAsync(s.Admin,s.Company,s.Location,bad,default)).StatusCode);
+        var created = Payload<OfficeInspectionDTO>(await repo.CreateInspectionAsync(s.Admin,s.Company,s.Location,dto,default),201);
+        Assert.Equal(6,created.Items.Count);
+        Assert.Equal(409,(await repo.CreateInspectionAsync(s.Admin,s.Company,s.Location,dto,default)).StatusCode);
+        Assert.Equal(404,(await repo.InspectionAsync(s.Other,s.Company,s.Location,created.Id,default)).StatusCode);
+        Assert.Equal(403,(await repo.InspectionAsync(s.Employee,s.Company,s.Location,created.Id,default)).StatusCode);
+        var item = created.Items[0].Id;
+        // API sanitizer separately verifies and re-encodes actual images; DB test verifies restricted attachment storage/retrieval.
+        byte[] jpeg = [255,216,255,217];
+        Assert.Equal(403,(await repo.AddPhotoAsync(s.Customer,s.Company,s.Location,created.Id,item,jpeg,default)).StatusCode);
+        Assert.Equal(201,(await repo.AddPhotoAsync(s.Admin,s.Company,s.Location,created.Id,item,jpeg,default)).StatusCode);
+        Assert.Equal(409,(await repo.AddPhotoAsync(s.Admin,s.Company,s.Location,created.Id,item,jpeg,default)).StatusCode);
+        Assert.Equal(404,(await repo.PhotoAsync(s.Other,s.Company,s.Location,created.Id,item,default)).StatusCode);
+        Assert.Equal(jpeg,Payload<byte[]>(await repo.PhotoAsync(s.Customer,s.Company,s.Location,created.Id,item,default)));
+        Assert.True(Payload<OfficeInspectionDTO>(await repo.InspectionAsync(s.Customer,s.Company,s.Location,created.Id,default)).Items[0].HasPhoto);
+    });
+
+    [Fact]
+    public Task Complaint_ConcurrentRevision_OnlyOneTransition() => WithScenario(async s =>
+    {
+        await using var db = Database.CreateDbContext();
+        var repo = new QualityManagementRepository(db,s.Clock,new Smartclean.Application.Services.CleanCheck.ComplaintSla());
+        var opened = Payload<ComplaintDTO>(await repo.CreateComplaintAsync(s.Customer,s.Company,s.Location,Complaint(),default),201);
+        async Task<WorkflowResult> Acknowledge()
+        {
+            await using var ctx = Database.CreateDbContext();
+            return await new QualityManagementRepository(ctx,s.Clock,new Smartclean.Application.Services.CleanCheck.ComplaintSla())
+                .UpdateComplaintAsync(s.Admin,s.Company,s.Location,opened.Id,new(){Revision=opened.Revision,Status=ComplaintStatus.Acknowledged},default);
+        }
+        var results = await Task.WhenAll(Acknowledge(),Acknowledge());
+        Assert.Single(results,x => x.StatusCode==200);
+        Assert.Single(results,x => x.StatusCode==409);
+        Assert.Equal(2,await db.ComplaintEvents.CountAsync(x => x.ComplaintId==opened.Id));
     });
 
     private sealed class QueryCounter : DbCommandInterceptor
