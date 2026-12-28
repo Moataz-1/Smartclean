@@ -100,6 +100,18 @@ for table in Contracts ContractLocations ContractMonths ContractLocationMonths; 
   test "$(psql_test "$source_db" -c "SELECT count(*) FROM cleancheck.\"$table\"")" = 1
 done
 echo "PASS: contract and monthly snapshot test data created."
+psql_test "$source_db" -c "$(cat <<'SQL'
+INSERT INTO cleancheck."EmployeeLocationAssignments"
+    ("CompanyId", "LocationId", "EmployeeUserId", "AssignmentType", "StartDate", "EndDate", "CreatedAtUtc")
+SELECT l."CompanyId", l."Id", u."Id", 0, DATE '2027-01-01', DATE '2027-12-31', CURRENT_TIMESTAMP
+FROM cleancheck."CleaningLocations" l
+CROSS JOIN public."AspNetUsers" u
+WHERE l."Name" = 'Backup Test Location' AND u."Email" = 'cc05-employee@example.invalid';
+SQL
+)"
+test "$(psql_test "$source_db" -c 'SELECT count(*) FROM cleancheck."EmployeeLocationAssignments"')" = 1
+echo "PASS: CC-05 employee assignment backup data created."
+
 echo "PASS: CleanCheck backup test data created."
 archive="$RUNNER_TEMP/smartclean-disposable.dump"
 trap 'rm -f -- "$archive"' EXIT
@@ -128,7 +140,7 @@ fk=$(psql_test "$restore_db" -c "SELECT count(*) FROM pg_constraint WHERE connam
 test "$fk" = 1
 echo "PASS: unique single-role index and restrictive category foreign key survived restore."
 
-for table in Companies CompanyCustomers CleaningLocations CustomerLocationAccess Contracts ContractLocations ContractMonths ContractLocationMonths; do
+for table in Companies CompanyCustomers CleaningLocations CustomerLocationAccess Contracts ContractLocations ContractMonths ContractLocationMonths EmployeeLocationAssignments; do
   query="SELECT count(*) || ':' || md5(COALESCE(string_agg(to_jsonb(t)::text, '|' ORDER BY to_jsonb(t)::text), '')) FROM cleancheck.\"$table\" t"
 
   original=$(psql_test "$source_db" -c "$query")
@@ -209,3 +221,19 @@ AND indexname IN (
 )")
 test "$contract_unique_count" = 4
 echo "PASS: all contract foreign keys and business unique indexes survived restore."
+
+assignment_constraints=$(psql_test "$restore_db" -c "
+SELECT count(*) FROM pg_constraint
+WHERE conrelid = 'cleancheck."EmployeeLocationAssignments"'::regclass
+AND ((conname = 'FK_EmployeeAssignments_Locations' AND contype = 'f' AND cardinality(conkey) = 2 AND confdeltype = 'r')
+ OR (conname = 'FK_EmployeeAssignments_Users' AND contype = 'f' AND confdeltype = 'c')
+ OR (conname IN ('CK_EmployeeAssignments_Dates','CK_EmployeeAssignments_Type') AND contype = 'c'))
+")
+test "$assignment_constraints" = 4
+assignment_index=$(psql_test "$restore_db" -c "
+SELECT count(*) FROM pg_indexes WHERE schemaname = 'cleancheck'
+AND indexname = 'IX_EmployeeAssignments_Location_Employee_Start'
+AND indexdef LIKE 'CREATE UNIQUE INDEX%'
+")
+test "$assignment_index" = 1
+echo "PASS: employee assignment constraints and unique index survived restore."

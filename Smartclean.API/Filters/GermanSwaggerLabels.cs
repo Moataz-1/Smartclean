@@ -15,6 +15,7 @@ public sealed class GermanSwaggerLabels : IOperationFilter, ISchemaFilter
         "CleaningLocations" => "Reinigungsstandorte",
         "Companies" => "Unternehmen",
         "Contracts" => "Verträge",
+        "EmployeeAssignments" => "Mitarbeiterzuordnungen",
         "Email" => "E-Mails",
         "Error" => "Fehlermeldungen",
         "Products" => "Produkte",
@@ -27,6 +28,12 @@ public sealed class GermanSwaggerLabels : IOperationFilter, ISchemaFilter
         {
             ["id"] = "Eindeutige Kennung des Datensatzes.",
             ["userId"] = "Kennung des Benutzerkontos (GUID).",
+            ["employeeUserId"] = "Kennung des Mitarbeiterkontos (GUID).",
+            ["employeeName"] = "Name des Mitarbeiters.",
+            ["assignmentId"] = "Numerische Kennung der Mitarbeiterzuordnung.",
+            ["assignmentType"] = "0 = Stammkraft, 1 = Vertretung.",
+            ["onDate"] = "Stichtag der Zuordnung, einschließlich Start- und Enddatum.",
+            ["companyName"] = "Name des Unternehmens.",
             ["companyId"] = "Numerische Kennung des Unternehmens.",
             ["customerUserId"] = "Kennung des Kundenkontos (GUID).",
             ["companyCustomerId"] = "Numerische Kennung der Kundenzuordnung zum Unternehmen, nicht die Konto-ID.",
@@ -140,6 +147,11 @@ public sealed class GermanSwaggerLabels : IOperationFilter, ISchemaFilter
             ["SetLocationStatusDTO"] = "Standortstatus",
             ["CustomerLocationAccessDTO"] = "Kundenzugriff auf Standort",
             ["GrantCustomerLocationAccessDTO"] = "Standortberechtigung",
+            ["EmployeeLookupDTO"] = "Mitarbeiterauswahl",
+            ["EmployeeAssignmentDTO"] = "Mitarbeiterzuordnung",
+            ["EmployeeAssignmentCreateDTO"] = "Neue Mitarbeiterzuordnung",
+            ["EndEmployeeAssignmentDTO"] = "Mitarbeiterzuordnung beenden",
+            ["EmployeeAssignmentType"] = "Zuordnungsart",
             ["ContractDTO"] = "Vertrag",
             ["ContractListItemDTO"] = "Vertragsübersicht",
             ["ContractWriteDTO"] = "Vertragsdaten",
@@ -213,7 +225,11 @@ public sealed class GermanSwaggerLabels : IOperationFilter, ISchemaFilter
             schema.Title = title;
         }
 
-        if (context.Type.Name == "ContractStatus")
+        if (context.Type.Name == "EmployeeAssignmentType")
+        {
+            schema.Description = "0 = Stammkraft, 1 = Vertretung.";
+        }
+        else if (context.Type.Name == "ContractStatus")
         {
             schema.Description = "0 = Entwurf, 1 = Aktiv, 2 = Abgelaufen, 3 = Gekündigt.";
         }

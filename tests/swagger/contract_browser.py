@@ -1,4 +1,4 @@
-"""Execute the manual CC-04 Swagger checklist in a real browser, CI only."""
+"""Execute CC-04 regression and CC-05 smoke checks through Swagger, CI only."""
 import json
 import os
 import pathlib
@@ -112,6 +112,7 @@ def run(browser):
         anonymous.open()
         anonymous.page.screenshot(path=str(OUTPUT / "01-swagger-overview.png"))
         anonymous.call("Ohne Anmeldung", "GET", CONTRACTS, 401, params={"companyId": 1})
+        anonymous.call("Mitarbeiterauswahl ohne Anmeldung", "GET", "/api/employees", 401)
     finally:
         anonymous.close()
 
@@ -135,6 +136,7 @@ def run(browser):
         customer = Swagger(browser)
         try:
             customer.login(EMAIL)
+            customer.call("Kunde darf keine Mitarbeiter abrufen", "GET", "/api/employees", 403)
             customer.call("Kunde darf keine Verträge abrufen", "GET", CONTRACTS, 403, params={"companyId": a})
             customer.call("Kunde darf keinen Vertrag erstellen", "POST", CONTRACTS, 403,
                           params={"companyId": a},
@@ -202,6 +204,30 @@ def run(browser):
         admin.call("Gekündigten Vertrag nicht bearbeiten", "PUT", detail, 409, params=cp, body=data)
         item, _ = admin.call("Endstatus kontrollieren", "GET", detail, 200, params=cp, capture="04-vertrag-gekuendigt.png")
         assert item["status"] in (3, "Terminated", "terminated")
+        eligible, _ = admin.call("Mitarbeiter suchen", "GET", "/api/employees", 200,
+                                 query={"search": "cc05-employee@example.invalid"})
+        assert eligible["totalCount"] == 1
+        employee = eligible["data"][0]["employeeUserId"]
+        assignments = LOCATIONS + "/{locationId}/employee-assignments"
+        assignment_params = dict(ca, locationId=la)
+        assignment_data = {"employeeUserId": employee, "assignmentType": 0, "startDate": "2027-01-01"}
+        created, headers = admin.call("Mitarbeiter zuordnen", "POST", assignments, 201,
+                                      params=assignment_params, body=assignment_data)
+        aid = created["id"]
+        assert created_id(headers) == aid
+        admin.call("Überlappende Zuordnung ablehnen", "POST", assignments, 409,
+                   params=assignment_params, body=dict(assignment_data, startDate="2027-02-01"))
+        page, _ = admin.call("Mitarbeiterzuordnungen abrufen", "GET", assignments, 200,
+                            params=assignment_params)
+        assert page["totalCount"] == 1 and page["data"][0]["employeeUserId"] == employee
+        admin.call("Fremde Unternehmenszuordnung nicht anzeigen", "GET", assignments + "/{assignmentId}", 404,
+                   params=dict(cb, locationId=la, assignmentId=aid))
+        admin.call("Mitarbeiterzuordnung beenden", "PUT", assignments + "/{assignmentId}/end", 200,
+                   params=dict(assignment_params, assignmentId=aid), body={"endDate": "2027-01-31"})
+        page, _ = admin.call("Standorte des Mitarbeiters abrufen", "GET", "/api/employees/{employeeUserId}/location-assignments", 200,
+                            params={"employeeUserId": employee})
+        assert page["totalCount"] == 1 and page["data"][0]["endDate"] == "2027-01-31"
+
     finally:
         admin.close()
 

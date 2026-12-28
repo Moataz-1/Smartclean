@@ -55,7 +55,7 @@ public sealed class SwaggerDocumentationTests
             {
                 "Benutzerkonto", "Warenkorb", "Produktkategorien",
                 "Reinigungsstandorte", "Unternehmen", "Verträge",
-                "E-Mails", "Fehlermeldungen", "Produkte", "Benutzerverwaltung"
+                "E-Mails", "Fehlermeldungen", "Produkte", "Benutzerverwaltung", "Mitarbeiterzuordnungen"
             };
             var tag = Assert.Single(item.Operation.Tags);
             Assert.Contains(tag.Name, allowedTags);
@@ -88,6 +88,11 @@ public sealed class SwaggerDocumentationTests
                 parameter.Description == "Numerische Kennung des Unternehmens.");
         Assert.Equal("Erfolgreich verarbeitet",
             contractsPath.Operations[OperationType.Get].Responses["200"].Description);
+
+        var assignments = document.Paths["/api/companies/{companyId}/locations/{locationId}/employee-assignments"];
+        Assert.Equal("Mitarbeiterzuordnungen", Assert.Single(assignments.Operations[OperationType.Post].Tags).Name);
+        Assert.Contains("Stammkraft", assignments.Operations[OperationType.Post].Description);
+        Assert.Contains("Vertretung", document.Components.Schemas["EmployeeAssignmentType"].Description);
 
         var writeSchema = document.Components.Schemas["ContractWriteDTO"];
         Assert.Equal("Vertragsdaten", writeSchema.Title);

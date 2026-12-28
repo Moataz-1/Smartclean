@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Smartclean.Domain.Entities;
@@ -32,6 +32,8 @@ namespace Smartclean.infrastructure.Data
         public DbSet<ContractMonth> ContractMonths { get; set; }
 
         public DbSet<ContractLocationMonth> ContractLocationMonths { get; set; }
+
+        public DbSet<EmployeeLocationAssignment> EmployeeLocationAssignments { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

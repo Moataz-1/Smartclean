@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 using Smartclean.Application.Interfaces;
 using Smartclean.Application.Interfaces.CleanCheck;
 using Smartclean.Application.Services;
@@ -37,6 +37,8 @@ public static class RepositoryServiceExtensions
         services.AddScoped<IContractRepository, ContractRepository>();
 
         services.AddScoped<IContractService, ContractService>();
+        services.AddScoped<IEmployeeAssignmentRepository, EmployeeAssignmentRepository>();
+        services.AddScoped<IEmployeeAssignmentService, EmployeeAssignmentService>();
         return services;
     }
 }

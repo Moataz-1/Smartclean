@@ -84,6 +84,23 @@ if (Environment.GetEnvironmentVariable("SMARTCLEAN_SEED_HTTP_CASES") == "true")
     }
 }
 
+// Employee identity used only in the isolated CC-05 Swagger and restore scenarios.
+if (Environment.GetEnvironmentVariable("SMARTCLEAN_SEED_EMPLOYEE_CASES") == "true")
+{
+    var employee = new AppUser
+    {
+        UserName = "cc05-test-employee",
+        Email = "cc05-employee@example.invalid",
+        Name = "CC05 Test Employee",
+        EmailConfirmed = true,
+        IsApproved = true,
+        LockoutEnabled = true
+    };
+    if (!(await users.CreateAsync(employee, Required("SMARTCLEAN_PERF_PASSWORD"))).Succeeded ||
+        !(await users.AddToRoleAsync(employee, AppRoles.Employee)).Succeeded)
+        throw new InvalidOperationException("Failed to provision synthetic employee.");
+}
+
 var categories = Enumerable.Range(1, 20).Select(i => new Category
 {
     Name = $"Performance Category {i:D2}",
