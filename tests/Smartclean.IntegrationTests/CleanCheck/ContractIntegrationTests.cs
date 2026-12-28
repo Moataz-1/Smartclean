@@ -285,7 +285,7 @@ public sealed class ContractIntegrationTests(PostgreSqlDatabaseFixture database)
                 };
                 setup.CleaningLocations.Add(loc);
                 await setup.SaveChangesAsync();
-                Created(await repo.AddLocationAsync(a, ids[0], Link(loc)));
+                Created(await repo.AddLocationAsync(a, ids[0], Link(loc.Id)));
             }
 
             var counter = new QueryCounter();
