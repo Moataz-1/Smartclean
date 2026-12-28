@@ -87,18 +87,25 @@ if (Environment.GetEnvironmentVariable("SMARTCLEAN_SEED_HTTP_CASES") == "true")
 // Employee identity used only in the isolated CC-05 Swagger and restore scenarios.
 if (Environment.GetEnvironmentVariable("SMARTCLEAN_SEED_EMPLOYEE_CASES") == "true")
 {
-    var employee = new AppUser
+    foreach (var (employeeEmail, employeeName) in new[]
     {
-        UserName = "cc05-test-employee",
-        Email = "cc05-employee@example.invalid",
-        Name = "CC05 Test Employee",
-        EmailConfirmed = true,
-        IsApproved = true,
-        LockoutEnabled = true
-    };
-    if (!(await users.CreateAsync(employee, Required("SMARTCLEAN_PERF_PASSWORD"))).Succeeded ||
-        !(await users.AddToRoleAsync(employee, AppRoles.Employee)).Succeeded)
-        throw new InvalidOperationException("Failed to provision synthetic employee.");
+        ("cc05-employee@example.invalid", "CC05 Test Employee"),
+        ("cc05-second-employee@example.invalid", "CC05 Second Test Employee")
+    })
+    {
+        var employee = new AppUser
+        {
+            UserName = employeeEmail,
+            Email = employeeEmail,
+            Name = employeeName,
+            EmailConfirmed = true,
+            IsApproved = true,
+            LockoutEnabled = true
+        };
+        if (!(await users.CreateAsync(employee, Required("SMARTCLEAN_PERF_PASSWORD"))).Succeeded ||
+            !(await users.AddToRoleAsync(employee, AppRoles.Employee)).Succeeded)
+            throw new InvalidOperationException("Failed to provision synthetic employee.");
+    }
 }
 
 var categories = Enumerable.Range(1, 20).Select(i => new Category

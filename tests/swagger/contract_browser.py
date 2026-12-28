@@ -228,6 +228,97 @@ def run(browser):
                             params={"employeeUserId": employee})
         assert page["totalCount"] == 1 and page["data"][0]["endDate"] == "2027-01-31"
 
+        # CC-05 acceptance: reproduce the remaining manual cases with synthetic
+        # employees, companies and dates, through the actual Swagger browser UI.
+        item, _ = admin.call("Beendete Zuordnung als Historie abrufen", "GET",
+                             assignments + "/{assignmentId}", 200,
+                             params=dict(assignment_params, assignmentId=aid))
+        assert item["employeeUserId"] == employee and item["startDate"] == "2027-01-01"
+        assert item["endDate"] == "2027-01-31"
+
+        other_employee, _ = admin.call("Zweiten Mitarbeiter suchen", "GET", "/api/employees", 200,
+                                        query={"search": "cc05-second-employee@example.invalid"})
+        assert other_employee["totalCount"] == 1
+        second = other_employee["data"][0]["employeeUserId"]
+        assert second != employee
+        created, _ = admin.call("Zweite Stammkraft am selben Standort", "POST", assignments, 201,
+                                params=assignment_params, body=dict(assignment_data, employeeUserId=second))
+        second_assignment = created["id"]
+
+        backup_params = dict(cb, locationId=lb)
+        backup, _ = admin.call("Mitarbeiter als Vertretung in anderem Unternehmen", "POST", assignments, 201,
+                               params=backup_params, body=dict(assignment_data, assignmentType=1))
+        backup_id = backup["id"]
+        page, _ = admin.call("Zwei Standorte desselben Mitarbeiters", "GET",
+                             "/api/employees/{employeeUserId}/location-assignments", 200,
+                             params={"employeeUserId": employee})
+        assert page["totalCount"] == 2
+        assert {(x["companyId"], x["locationId"], x["assignmentType"]) for x in page["data"]} == {
+            (a, la, 0), (b, lb, 1)}
+
+        for date, expected_ids in (
+            ("2027-01-30", {aid, second_assignment}),
+            ("2027-01-31", {aid, second_assignment}),
+            ("2027-02-01", {second_assignment}),
+        ):
+            page, _ = admin.call("Stichtagsfilter " + date, "GET", assignments, 200,
+                                 params=assignment_params, query={"onDate": date},
+                                 capture="05-stichtag.png" if date == "2027-02-01" else None)
+            assert page["totalCount"] == len(expected_ids)
+            assert {x["id"] for x in page["data"]} == expected_ids
+
+        page, _ = admin.call("Vertretung bleibt nach Ende der Stammkraft erhalten", "GET",
+                             "/api/employees/{employeeUserId}/location-assignments", 200,
+                             params={"employeeUserId": employee}, query={"onDate": "2027-02-01"})
+        assert page["totalCount"] == 1 and page["data"][0]["id"] == backup_id
+        assert page["data"][0]["locationId"] == lb
+
+        admin.call("Fremde Standortliste verweigern", "GET", assignments, 404,
+                   params=dict(cb, locationId=la))
+        admin.call("Fremde Zuordnung nicht beenden", "PUT", assignments + "/{assignmentId}/end", 404,
+                   params=dict(cb, locationId=lb, assignmentId=aid), body={"endDate": "2027-01-15"})
+        admin.call("Falsche Unternehmens-ID beim Anlegen", "POST", assignments, 404,
+                   params=dict(cb, locationId=la), body=assignment_data)
+        admin.call("Enddatum vor Startdatum ablehnen", "PUT", assignments + "/{assignmentId}/end", 400,
+                   params=dict(assignment_params, assignmentId=aid), body={"endDate": "2026-12-31"})
+        admin.call("Beendete Zuordnung nicht verlängern", "PUT", assignments + "/{assignmentId}/end", 409,
+                   params=dict(assignment_params, assignmentId=aid), body={"endDate": "2027-03-01"})
+        admin.call("Ungültige Datumsreihenfolge ablehnen", "POST", assignments, 400,
+                   params=assignment_params, body=dict(assignment_data, endDate="2026-12-31"))
+        admin.call("Unbekannte Zuordnungsart ablehnen", "POST", assignments, 400,
+                   params=assignment_params, body=dict(assignment_data, assignmentType=99))
+        admin.call("Nicht vorhandenen Mitarbeiter ablehnen", "POST", assignments, 404,
+                   params=assignment_params, body=dict(assignment_data, employeeUserId="00000000-0000-0000-0000-000000000000"))
+
+        admin.call("Enddatum ist einschließlich", "POST", assignments, 409,
+                   params=assignment_params, body=dict(assignment_data, startDate="2027-01-31"))
+        reassigned, _ = admin.call("Neuer Zeitraum ab Folgetag", "POST", assignments, 201,
+                                    params=assignment_params, body=dict(assignment_data, startDate="2027-02-01"))
+        page, _ = admin.call("Historie und neue Zuordnung getrennt", "GET", assignments, 200,
+                             params=assignment_params, query={"onDate": "2027-02-01"})
+        assert page["totalCount"] == 2
+        assert {x["id"] for x in page["data"]} == {second_assignment, reassigned["id"]}
+
+        admin.call("Standort deaktivieren", "PUT", LOCATIONS + "/{locationId}/status", 200,
+                   params=backup_params, body={"isActive": False})
+        admin.call("Zuordnung zu inaktivem Standort verhindern", "POST", assignments, 409,
+                   params=backup_params, body=dict(assignment_data, employeeUserId=second))
+        admin.call("Standort reaktivieren", "PUT", LOCATIONS + "/{locationId}/status", 200,
+                   params=backup_params, body={"isActive": True})
+
+        worker = Swagger(browser)
+        try:
+            worker.login("cc05-employee@example.invalid")
+            worker.call("Mitarbeiter darf Verwaltung nicht lesen", "GET", assignments, 403,
+                        params=assignment_params)
+            worker.call("Mitarbeiter darf Zuordnung nicht erstellen", "POST", assignments, 403,
+                        params=assignment_params, body=assignment_data)
+            worker.call("Mitarbeiter darf Zuordnung nicht beenden", "PUT",
+                        assignments + "/{assignmentId}/end", 403,
+                        params=dict(assignment_params, assignmentId=aid), body={"endDate": "2027-01-15"})
+        finally:
+            worker.close()
+
     finally:
         admin.close()
 
