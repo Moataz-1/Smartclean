@@ -221,6 +221,73 @@ class HttpRegression(unittest.TestCase):
         body, _ = self.expect(self.customer, "GET", BASKET + "get-basket-item", 200)
         self.assertEqual(body["items"], [])
 
+
+    def test_contract_http_lifecycle_and_validation(self):
+        address = {"street": "Test Street", "houseNumber": "10", "zipCode": "38518", "city": "Gifhorn"}
+        def create_resource(path, name):
+            _, headers = self.expect(self.admin, "POST", path, 201, body=dict(address, name=name))
+            location = urllib.parse.urlsplit(headers["Location"])
+            self.assertIn(location.netloc, ("", "localhost:7252"))
+            payload, _ = self.expect(self.admin, "GET", location.path, 200)
+            return payload["id"]
+
+        a = create_resource("/api/companies", "HTTP Contract Company A")
+        b = create_resource("/api/companies", "HTTP Contract Company B")
+        la = create_resource(f"/api/companies/{a}/locations", "HTTP Location A")
+        lb = create_resource(f"/api/companies/{b}/locations", "HTTP Location B")
+        base = f"/api/companies/{a}/contracts"
+        other = f"/api/companies/{b}/contracts"
+        data = {"contractNumber": "HTTP-CONTRACT-A", "startDate": "2027-01-01", "endDate": "2027-12-31"}
+        self.expect(Client(), "GET", base, 401)
+        self.expect(self.customer, "GET", base, 403)
+        self.expect(self.customer, "POST", base, 403, body=data)
+        self.expect(self.admin, "POST", base, 400, body=data, csrf=False)
+        self.expect(self.admin, "POST", base, 400, body=dict(data, endDate="2026-12-31"))
+        self.expect(self.admin, "GET", base + "?pageSize=51", 400)
+        self.expect(self.admin, "GET", "/api/companies/2147483647/contracts", 404)
+        created, headers = self.expect(self.admin, "POST", base, 201, body=data)
+        contract = created["id"]
+        path = f"{base}/{contract}"
+        self.assertEqual(urllib.parse.urlsplit(headers["Location"]).path, path)
+        detail, _ = self.expect(self.admin, "GET", path, 200)
+        self.assertEqual(detail["contractNumber"], data["contractNumber"])
+        self.assertEqual(detail["currency"], "EUR")
+        self.assertIn(detail["status"], (0, "Draft", "draft"))
+        self.expect(self.admin, "GET", f"{other}/{contract}", 404)
+        self.expect(self.admin, "PUT", f"{other}/{contract}", 404, body=data)
+        self.expect(self.admin, "POST", other, 409, body=data)
+        page, _ = self.expect(self.admin, "GET", base + "?pageSize=1&search=HTTP-CONTRACT", 200)
+        self.assertEqual(page["totalCount"], 1)
+        self.assertEqual(page["data"][0]["id"], contract)
+        new_data = dict(data, contractNumber="HTTP-CONTRACT-UPDATED")
+        self.expect(self.admin, "PUT", path, 200, body=new_data)
+        self.expect(self.admin, "PUT", path + "/status", 409, body={"status": 1})
+        self.expect(self.admin, "PUT", path + "/status", 400, body={"status": 99})
+        link_data = {"locationId": la, "agreedMonthlyRevenue": 500.50, "startDate": "2027-01-01", "endDate": "2027-12-31"}
+        links = path + "/locations"
+        self.expect(self.admin, "POST", links, 404, body=dict(link_data, locationId=lb))
+        self.expect(self.admin, "POST", links, 400, body=dict(link_data, agreedMonthlyRevenue=-1))
+        self.expect(self.admin, "POST", links, 400, body=dict(link_data, startDate="2026-12-01"))
+        linked, _ = self.expect(self.admin, "POST", links, 201, body=link_data)
+        link_path = links + "/" + str(linked["id"])
+        self.expect(self.admin, "POST", links, 409, body=link_data)
+        page, _ = self.expect(self.admin, "GET", links, 200)
+        self.assertEqual(page["totalCount"], 1)
+        self.assertEqual(page["data"][0]["locationId"], la)
+        self.expect(self.admin, "PUT", link_path, 200, body=dict(link_data, agreedMonthlyRevenue=650.25))
+        page, _ = self.expect(self.admin, "GET", links, 200)
+        self.assertEqual(page["data"][0]["agreedMonthlyRevenue"], 650.25)
+        self.expect(self.admin, "DELETE", link_path, 200)
+        page, _ = self.expect(self.admin, "GET", links, 200)
+        self.assertEqual(page["totalCount"], 0)
+        self.expect(self.admin, "GET", f"/api/companies/{a}/locations/{la}", 200)
+        linked, _ = self.expect(self.admin, "POST", links, 201, body=link_data)
+        self.expect(self.admin, "PUT", path + "/status", 200, body={"status": 1})
+        self.expect(self.admin, "DELETE", links + "/" + str(linked["id"]), 409)
+        self.expect(self.admin, "PUT", path + "/status", 200, body={"status": 3})
+        self.expect(self.admin, "PUT", path + "/status", 409, body={"status": 1})
+        self.expect(self.admin, "PUT", path, 409, body=data)
+
     def test_z_logout_revokes_session(self):
         self.expect(self.customer, "POST", ACCOUNT + "logout", 200)
         self.expect(self.customer, "GET", PRODUCT + "get-all", 401)

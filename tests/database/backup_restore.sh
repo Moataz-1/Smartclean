@@ -69,6 +69,36 @@ test "$(psql_test "$source_db" -c 'SELECT count(*) FROM cleancheck."CleaningLoca
 
 test "$(psql_test "$source_db" -c 'SELECT count(*) FROM cleancheck."CustomerLocationAccess"')" = 1
 
+# Seed one complete contract and monthly snapshot in the disposable source database.
+psql_test "$source_db" <<'SQL'
+INSERT INTO cleancheck."Contracts"
+    ("CompanyId", "ContractNumber", "StartDate", "EndDate", "Currency", "Status", "CreatedAtUtc")
+SELECT "Id", 'BACKUP-CC04', DATE '2027-01-01', DATE '2027-12-31', 'EUR', 1, CURRENT_TIMESTAMP
+FROM cleancheck."Companies" WHERE "Name" = 'Backup Test Company';
+
+INSERT INTO cleancheck."ContractLocations"
+    ("CompanyId", "ContractId", "LocationId", "AgreedMonthlyRevenue", "StartDate", "EndDate")
+SELECT c."CompanyId", c."Id", l."Id", 500.50, DATE '2027-01-01', DATE '2027-12-31'
+FROM cleancheck."Contracts" c
+JOIN cleancheck."CleaningLocations" l ON l."CompanyId" = c."CompanyId"
+WHERE c."ContractNumber" = 'BACKUP-CC04';
+
+INSERT INTO cleancheck."ContractMonths"
+    ("ContractId", "Month", "Status", "ClosedAtUtc")
+SELECT "Id", DATE '2027-01-01', 1, CURRENT_TIMESTAMP
+FROM cleancheck."Contracts" WHERE "ContractNumber" = 'BACKUP-CC04';
+
+INSERT INTO cleancheck."ContractLocationMonths"
+    ("ContractId", "ContractMonthId", "ContractLocationId", "RevenueNet",
+     "EmployeeCosts", "EmployerCosts", "MaterialCosts", "TransportCosts", "OtherAllocatedCosts")
+SELECT m."ContractId", m."Id", l."Id", 500.50, 200, 40, 30, 20, 10
+FROM cleancheck."ContractMonths" m
+JOIN cleancheck."ContractLocations" l ON l."ContractId" = m."ContractId";
+SQL
+for table in Contracts ContractLocations ContractMonths ContractLocationMonths; do
+  test "$(psql_test "$source_db" -c "SELECT count(*) FROM cleancheck.\"$table\"")" = 1
+done
+echo "PASS: contract and monthly snapshot test data created."
 echo "PASS: CleanCheck backup test data created."
 archive="$RUNNER_TEMP/smartclean-disposable.dump"
 trap 'rm -f -- "$archive"' EXIT
@@ -97,7 +127,7 @@ fk=$(psql_test "$restore_db" -c "SELECT count(*) FROM pg_constraint WHERE connam
 test "$fk" = 1
 echo "PASS: unique single-role index and restrictive category foreign key survived restore."
 
-for table in Companies CompanyCustomers CleaningLocations CustomerLocationAccess; do
+for table in Companies CompanyCustomers CleaningLocations CustomerLocationAccess Contracts ContractLocations ContractMonths ContractLocationMonths; do
   query="SELECT count(*) || ':' || md5(COALESCE(string_agg(to_jsonb(t)::text, '|' ORDER BY to_jsonb(t)::text), '')) FROM cleancheck.\"$table\" t"
 
   original=$(psql_test "$source_db" -c "$query")
@@ -156,3 +186,25 @@ AND (
 test "$location_access_fks" = 2
 
 echo "PASS: CleanCheck location unique index and composite foreign keys survived restore."
+# Four contract tables have seven foreign keys; four unique business indexes.
+contract_fk_count=$(psql_test "$restore_db" -c "
+SELECT count(*) FROM pg_constraint
+WHERE contype = 'f'
+AND conrelid IN (
+  'cleancheck.\"Contracts\"'::regclass,
+  'cleancheck.\"ContractLocations\"'::regclass,
+  'cleancheck.\"ContractMonths\"'::regclass,
+  'cleancheck.\"ContractLocationMonths\"'::regclass
+)")
+test "$contract_fk_count" = 7
+contract_unique_count=$(psql_test "$restore_db" -c "
+SELECT count(*) FROM pg_indexes
+WHERE schemaname = 'cleancheck' AND indexdef LIKE 'CREATE UNIQUE INDEX%'
+AND indexname IN (
+    'IX_Contracts_ContractNumber',
+    'IX_ContractLocations_ContractId_LocationId',
+    'IX_ContractMonths_ContractId_Month',
+    'IX_ContractLocationMonths_ContractMonthId_ContractLocationId'
+)")
+test "$contract_unique_count" = 4
+echo "PASS: all contract foreign keys and business unique indexes survived restore."

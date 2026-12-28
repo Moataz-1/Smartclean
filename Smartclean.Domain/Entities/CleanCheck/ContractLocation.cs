@@ -17,7 +17,7 @@
         public DateOnly StartDate { get; set; }
 
         public DateOnly? EndDate { get; set; }
-	public ICollection<ContractLocationMonth> MonthlyFinances
-    	{ get; set; } = new List<ContractLocationMonth>();
+        public ICollection<ContractLocationMonth> MonthlyFinances
+            { get; set; } = new List<ContractLocationMonth>();
     }
 }
