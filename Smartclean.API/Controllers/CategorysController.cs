@@ -18,10 +18,8 @@ namespace Smartclean.API.Controllers
         {
         }
 
-        /// <summary>List product categories</summary>
+        /// <summary>Produktkategorien auflisten</summary>
         /// <remarks>
-        /// **English**: Returns all product categories. Use to populate category lists, filters and product category selection.
-        ///
         /// **Deutsch**: Liefert alle Produktkategorien. Für Kategorienlisten, Filter und die Kategorieauswahl eines Produkts verwenden.
         /// </remarks>
         [HttpGet("get-all")]
@@ -33,10 +31,8 @@ namespace Smartclean.API.Controllers
             return Ok(categories);
         }
 
-        /// <summary>Get a product category</summary>
+        /// <summary>Produktkategorie abrufen</summary>
         /// <remarks>
-        /// **English**: Returns one product category by its numeric ID. Use to display its details or load the current data before editing.
-        ///
         /// **Deutsch**: Liefert eine einzelne Produktkategorie anhand ihrer numerischen ID. Zum Anzeigen der Details oder Laden der aktuellen Daten vor der Bearbeitung verwenden.
         /// </remarks>
         [HttpGet("get-by-id/{id}")]
@@ -55,10 +51,8 @@ namespace Smartclean.API.Controllers
             return Ok(category);
         }
 
-        /// <summary>Create a product category</summary>
+        /// <summary>Produktkategorie erstellen</summary>
         /// <remarks>
-        /// **English**: Creates a new category and returns a creation response with a Location header. Create the category before assigning products to it.
-        ///
         /// **Deutsch**: Erstellt eine neue Kategorie und gibt eine Erstellungsantwort mit Location-Header zurück. Die Kategorie erstellen, bevor ihr Produkte zugewiesen werden.
         /// </remarks>
         [Authorize(Roles = AppRoles.SuperAdmin + "," + AppRoles.Admin)]
@@ -75,10 +69,8 @@ namespace Smartclean.API.Controllers
                 new ResponseAPI(201, "Category created successfully"));
         }
 
-        /// <summary>Update a product category</summary>
+        /// <summary>Produktkategorie bearbeiten</summary>
         /// <remarks>
-        /// **English**: Updates an existing category using the ID and updated data provided in the request body. Use when saving changes to a category.
-        ///
         /// **Deutsch**: Aktualisiert eine vorhandene Kategorie anhand der ID und der geänderten Daten im Anfragekörper. Beim Speichern von Kategorieänderungen verwenden.
         /// </remarks>
         [Authorize(Roles = AppRoles.SuperAdmin + "," + AppRoles.Admin)]
@@ -96,10 +88,8 @@ namespace Smartclean.API.Controllers
             return Ok(new ResponseAPI(200, "Category updated successfully"));
         }
 
-        /// <summary>Delete a product category</summary>
+        /// <summary>Produktkategorie löschen</summary>
         /// <remarks>
-        /// **English**: Deletes the category identified by id. A category that still contains products cannot be deleted; reassign or remove those products first.
-        ///
         /// **Deutsch**: Löscht die Kategorie mit der angegebenen id. Eine Kategorie, die noch Produkte enthält, kann nicht gelöscht werden; die Produkte zuerst einer anderen Kategorie zuordnen oder entfernen.
         /// </remarks>
         [Authorize(Roles = AppRoles.SuperAdmin + "," + AppRoles.Admin)]

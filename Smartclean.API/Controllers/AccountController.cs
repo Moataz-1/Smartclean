@@ -18,10 +18,8 @@ namespace Smartclean.API.Controllers
         {
         }
 
-        /// <summary>Get a CSRF token</summary>
+        /// <summary>CSRF-Anfragetoken abrufen</summary>
         /// <remarks>
-        /// **English**: Retrieves a request token and sets the corresponding antiforgery cookie. Call before sending a POST, PUT or DELETE request; send the token in the X-CSRF-TOKEN header and retrieve a fresh one after login or logout.
-        ///
         /// **Deutsch**: Ruft ein Anfragetoken ab und setzt das zugehörige Antiforgery-Cookie. Vor einer POST-, PUT- oder DELETE-Anfrage aufrufen, das Token im Header X-CSRF-TOKEN mitsenden und nach der An- oder Abmeldung ein neues abrufen.
         /// </remarks>
         [AllowAnonymous]
@@ -39,10 +37,8 @@ namespace Smartclean.API.Controllers
             });
         }
 
-        /// <summary>Register an account</summary>
+        /// <summary>Benutzerkonto registrieren</summary>
         /// <remarks>
-        /// **English**: Creates a new account and queues an email confirmation message. The user must confirm the email address and then be approved by an administrator before login.
-        ///
         /// **Deutsch**: Erstellt ein neues Benutzerkonto und stellt eine Bestätigungs-E-Mail in die Versandwarteschlange. Vor der Anmeldung muss die E-Mail-Adresse bestätigt und das Konto anschließend freigegeben werden.
         /// </remarks>
         [AllowAnonymous]
@@ -58,10 +54,8 @@ namespace Smartclean.API.Controllers
             return BadRequest(new ResponseAPI(400, result));
         }
 
-        /// <summary>Log in</summary>
+        /// <summary>Anmelden</summary>
         /// <remarks>
-        /// **English**: Authenticates an eligible account with email and password. On success, the API sets the authentication cookie; use this when the user submits the login form.
-        ///
         /// **Deutsch**: Meldet ein freigegebenes Konto mit E-Mail-Adresse und Passwort an. Bei Erfolg setzt die API das Authentifizierungs-Cookie. Beim Absenden des Anmeldeformulars verwenden.
         /// </remarks>
         [AllowAnonymous]
@@ -87,10 +81,8 @@ namespace Smartclean.API.Controllers
             return Ok(new ResponseAPI(200));
         }
 
-        /// <summary>Log out</summary>
+        /// <summary>Abmelden</summary>
         /// <remarks>
-        /// **English**: Ends the current login by invalidating the security stamp and removing the authentication cookie. Call when the user chooses to sign out.
-        ///
         /// **Deutsch**: Beendet die aktuelle Anmeldung, indem der Sicherheitsstempel ungültig gemacht und das Authentifizierungs-Cookie entfernt wird. Beim Abmelden aufrufen.
         /// </remarks>
         [Authorize]
@@ -123,10 +115,8 @@ namespace Smartclean.API.Controllers
                 "Logout successful"));
         }
 
-        /// <summary>Confirm a registered account email</summary>
+        /// <summary>E-Mail-Adresse eines Benutzerkontos bestätigen</summary>
         /// <remarks>
-        /// **English**: Confirms the email address of a self-registered account using the email and token from the confirmation link. This does not approve the account or assign a role; approval is a separate step.
-        ///
         /// **Deutsch**: Bestätigt die E-Mail-Adresse eines selbst registrierten Kontos mit der E-Mail-Adresse und dem Token aus dem Bestätigungslink. Das Konto wird dabei weder freigegeben noch einer Rolle zugewiesen; die Freigabe erfolgt separat.
         /// </remarks>
         [AllowAnonymous]
@@ -137,10 +127,8 @@ namespace Smartclean.API.Controllers
             return result ? Ok(new ResponseAPI(200)) : BadRequest(new ResponseAPI(400));
         }
 
-        /// <summary>Request a password reset email</summary>
+        /// <summary>E-Mail zum Zurücksetzen des Passworts anfordern</summary>
         /// <remarks>
-        /// **English**: Requests a password reset email. The response is intentionally the same for eligible and unknown accounts; it does not confirm that an email was sent or that the account exists.
-        ///
         /// **Deutsch**: Fordert eine E-Mail zum Zurücksetzen des Passworts an. Die Antwort ist absichtlich bei berechtigten und unbekannten Konten gleich; sie bestätigt weder den Versand noch die Existenz des Kontos.
         /// </remarks>
         [AllowAnonymous]
@@ -157,10 +145,8 @@ namespace Smartclean.API.Controllers
                 "a password reset email will be sent."));
         }
 
-        /// <summary>Reset a password</summary>
+        /// <summary>Passwort zurücksetzen</summary>
         /// <remarks>
-        /// **English**: Sets a new password using the email address and valid token from the password reset link. Send the new password and its confirmation in the request body.
-        ///
         /// **Deutsch**: Setzt ein neues Passwort mit der E-Mail-Adresse und einem gültigen Token aus dem Link zum Zurücksetzen des Passworts. Neues Passwort und Passwortbestätigung im Anfragekörper senden.
         /// </remarks>
         [AllowAnonymous]
@@ -185,10 +171,8 @@ namespace Smartclean.API.Controllers
                 "Password reset successful"));
         }
 
-        /// <summary>Accept an account invitation</summary>
+        /// <summary>Einladung zu einem Benutzerkonto annehmen</summary>
         /// <remarks>
-        /// **English**: Activates an account created by an administrator. Submit the userId and token from the invitation link, together with the new password and its confirmation. This differs from confirming a self-registered account's email.
-        ///
         /// **Deutsch**: Aktiviert ein von einem Administrator erstelltes Konto. userId und Token aus dem Einladungslink zusammen mit neuem Passwort und Passwortbestätigung senden. Dies unterscheidet sich von der E-Mail-Bestätigung eines selbst registrierten Kontos.
         /// </remarks>
         [AllowAnonymous]

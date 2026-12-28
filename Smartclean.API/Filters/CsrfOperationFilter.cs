@@ -33,8 +33,7 @@ public class CsrfOperationFilter : IOperationFilter
             Name = "X-CSRF-TOKEN",
             In = ParameterLocation.Header,
             Required = true,
-            Description = "English: Request token from /api/Account/csrf-token. " +
-                "Deutsch: Anfragetoken von /api/Account/csrf-token.",
+            Description = "Anfragetoken von /api/Account/csrf-token.",
             Schema = new OpenApiSchema
             {
                 Type = "string"

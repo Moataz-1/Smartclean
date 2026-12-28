@@ -31,10 +31,8 @@ namespace Smartclean.API.Controllers.CleanCheck
             _companyService = companyService;
         }
 
-        /// <summary>List customer companies</summary>
+        /// <summary>Kundenunternehmen auflisten</summary>
         /// <remarks>
-        /// **English**: Returns a paginated list of registered cleaning-service customers (companies), optionally filtered by search and active status. Use to select or manage a company; this is not a list of its cleaning locations.
-        ///
         /// **Deutsch**: Liefert eine paginierte Liste der registrierten Kundenunternehmen, optional nach Suchbegriff und aktivem Status gefiltert. Zur Auswahl oder Verwaltung eines Unternehmens verwenden; dies ist keine Liste seiner Reinigungsstandorte.
         /// </remarks>
         [HttpGet]
@@ -53,10 +51,8 @@ namespace Smartclean.API.Controllers.CleanCheck
                 result.Items));
         }
 
-        /// <summary>Get company details</summary>
+        /// <summary>Unternehmensdetails abrufen</summary>
         /// <remarks>
-        /// **English**: Returns the company with the numeric ID id, including its contact and address data. Use for the company detail or edit page before managing its locations and customer accounts.
-        ///
         /// **Deutsch**: Liefert das Unternehmen mit der numerischen ID id einschließlich Kontakt- und Adressdaten. Für die Unternehmensdetail- oder Bearbeitungsseite verwenden, bevor Standorte und Kundenkonten verwaltet werden.
         /// </remarks>
         [HttpGet("{id:int}")]
@@ -78,10 +74,8 @@ namespace Smartclean.API.Controllers.CleanCheck
             return Ok(company);
         }
 
-        /// <summary>Create a customer company</summary>
+        /// <summary>Kundenunternehmen erstellen</summary>
         /// <remarks>
-        /// **English**: Registers a new customer company with its name, address and optional contact details. Create it before adding cleaning locations or linking customer accounts. Read the created company via the Location response header.
-        ///
         /// **Deutsch**: Registriert ein neues Kundenunternehmen mit Name, Adresse und optionalen Kontaktdaten. Vor dem Anlegen von Reinigungsstandorten oder Verknüpfen von Kundenkonten erstellen. Das erstellte Unternehmen über den Location-Header abrufen.
         /// </remarks>
         [HttpPost]
@@ -101,10 +95,8 @@ namespace Smartclean.API.Controllers.CleanCheck
                     "Company created successfully"));
         }
 
-        /// <summary>Update company details</summary>
+        /// <summary>Unternehmensdaten bearbeiten</summary>
         /// <remarks>
-        /// **English**: Updates the contact and address data of the company identified by id. Use for editing company information; it does not change location details or customer memberships.
-        ///
         /// **Deutsch**: Aktualisiert die Kontakt- und Adressdaten des Unternehmens mit der ID id. Zum Bearbeiten der Unternehmensdaten verwenden; Standortdaten und Kundenzuordnungen werden nicht geändert.
         /// </remarks>
         [HttpPut("{id:int}")]
@@ -123,10 +115,8 @@ namespace Smartclean.API.Controllers.CleanCheck
                 "Company updated successfully");
         }
 
-        /// <summary>Activate or deactivate a company</summary>
+        /// <summary>Unternehmen aktivieren oder deaktivieren</summary>
         /// <remarks>
-        /// **English**: Changes the company's isActive status without deleting it or its locations and memberships. An inactive company cannot receive new locations or new location access grants.
-        ///
         /// **Deutsch**: Ändert den isActive-Status des Unternehmens, ohne es oder seine Standorte und Kundenzuordnungen zu löschen. Ein inaktives Unternehmen kann keine neuen Standorte oder neuen Standortberechtigungen erhalten.
         /// </remarks>
         [HttpPut("{id:int}/status")]
@@ -152,10 +142,8 @@ namespace Smartclean.API.Controllers.CleanCheck
                 "Company status updated successfully");
         }
 
-        /// <summary>List customers linked to a company</summary>
+        /// <summary>Zugeordnete Kunden eines Unternehmens auflisten</summary>
         /// <remarks>
-        /// **English**: Returns the paginated customer accounts linked to company id. Each item contains its numeric membership id (companyCustomerId) and its account identifier (customerUserId). Use the membership id for assigning access to a location.
-        ///
         /// **Deutsch**: Liefert die paginierte Liste der mit Unternehmen id verknüpften Kundenkonten. Jeder Eintrag enthält die numerische Zuordnungs-ID (companyCustomerId) und die Konto-ID (customerUserId). Für die Vergabe von Standortberechtigungen die Zuordnungs-ID verwenden.
         /// </remarks>
         [HttpGet("{id:int}/customers")]
@@ -183,10 +171,8 @@ namespace Smartclean.API.Controllers.CleanCheck
                 result.Items));
         }
 
-        /// <summary>Link a customer account to a company</summary>
+        /// <summary>Kundenkonto einem Unternehmen zuordnen</summary>
         /// <remarks>
-        /// **English**: Links an existing eligible customer account to the selected company. Send the customer's account identifier as customerUserId (normally a GUID), not a numeric companyCustomerId. Next, list company customers to obtain the membership ID needed for location access.
-        ///
         /// **Deutsch**: Verknüpft ein vorhandenes berechtigtes Kundenkonto mit dem ausgewählten Unternehmen. Die Konto-ID als customerUserId (normalerweise eine GUID) senden, nicht die numerische companyCustomerId. Anschließend die Unternehmenskunden abrufen, um die Zuordnungs-ID für Standortberechtigungen zu erhalten.
         /// </remarks>
         [HttpPost("{id:int}/customers")]
@@ -241,10 +227,8 @@ namespace Smartclean.API.Controllers.CleanCheck
             };
         }
 
-        /// <summary>Unlink a customer from a company</summary>
+        /// <summary>Kundenkonto von einem Unternehmen trennen</summary>
         /// <remarks>
-        /// **English**: Removes the account's membership in the selected company and automatically removes that membership's location access. Use customerUserId, not the membership ID. The account itself and its memberships in other companies are preserved.
-        ///
         /// **Deutsch**: Entfernt die Zuordnung des Kontos zum ausgewählten Unternehmen und automatisch die zugehörigen Standortberechtigungen. customerUserId statt der Zuordnungs-ID verwenden. Das Konto selbst und seine Zuordnungen zu anderen Unternehmen bleiben erhalten.
         /// </remarks>
         [HttpDelete("{id:int}/customers/{customerUserId}")]

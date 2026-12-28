@@ -22,6 +22,8 @@
 
         public DateTime CreatedAtUtc { get; set; }
             = DateTime.UtcNow;
-        public ICollection<CustomerLocationAccess> CustomerAccesses { get; set; } = new List<CustomerLocationAccess>();
+
+        public ICollection<CustomerLocationAccess> CustomerAccesses
+        { get; set; } = new List<CustomerLocationAccess>();
     }
 }

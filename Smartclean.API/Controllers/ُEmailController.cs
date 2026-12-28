@@ -31,10 +31,8 @@ namespace Smartclean.API.Controllers
             _userManager = userManager;
         }
 
-        /// <summary>Read recent inbox emails</summary>
+        /// <summary>Aktuelle E-Mails aus dem Posteingang abrufen</summary>
         /// <remarks>
-        /// **English**: Reads up to ten recent messages from the configured Gmail inbox without changing the mailbox. Returns sender, subject, received time and extracted message text for the inbox view.
-        ///
         /// **Deutsch**: Liest bis zu zehn aktuelle Nachrichten aus dem konfigurierten Gmail-Posteingang, ohne das Postfach zu verändern. Liefert Absender, Betreff, Empfangszeit und extrahierten Nachrichtentext für die Posteingangsansicht.
         /// </remarks>
         [HttpGet]
