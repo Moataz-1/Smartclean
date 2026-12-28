@@ -15,7 +15,16 @@ namespace Smartclean.infrastructure.Repositories.CleanCheck;
 public sealed class CleaningWorkflowRepository(AppDbContext db, TimeProvider clock) : ICleaningWorkflow
 {
     private static readonly TimeZoneInfo GermanTime = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin");
-    private DateTime UtcNow => clock.GetUtcNow().UtcDateTime;
+    // PostgreSQL timestamps have microsecond precision. Use the same precision
+    // for the immediate response and a later read, rather than returning 100 ns ticks.
+    private DateTime UtcNow
+    {
+        get
+        {
+            var now = clock.GetUtcNow().UtcDateTime;
+            return new DateTime(now.Ticks - now.Ticks % 10, DateTimeKind.Utc);
+        }
+    }
     private DateTime LocalNow => TimeZoneInfo.ConvertTimeFromUtc(UtcNow, GermanTime);
     private DateOnly Today => DateOnly.FromDateTime(LocalNow);
     private static bool IsAdmin(CleanCheckActor a) => a.Role is AppRoles.Admin or AppRoles.SuperAdmin;

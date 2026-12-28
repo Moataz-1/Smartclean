@@ -207,14 +207,19 @@ public sealed class CleaningWorkflowIntegrationTests(PostgreSqlDatabaseFixture d
         Payload<DailyCleaningDTO>(await repo.CheckAsync(s.Second, s.Company, s.Location, id, check2, new() { IsDone = true }, default));
         Assert.Null(Payload<DailyCleaningDTO>(await repo.SignAsync(s.Employee, s.Company, s.Location, id, new() { Confirmed = true }, default)).CompletedAtUtc);
         Assert.Equal(409, (await repo.CheckAsync(s.Second, s.Company, s.Location, id, check2, new() { IsDone = false }, default)).StatusCode);
-        s.Clock.Now = s.Clock.Now.AddHours(2);
+        s.Clock.Now = s.Clock.Now.AddHours(2).AddTicks(7);
         var complete = Payload<DailyCleaningDTO>(await repo.SignAsync(s.Second, s.Company, s.Location, id, new() { Confirmed = true }, default));
         Assert.NotNull(complete.CompletedAtUtc);
         Assert.False(complete.CompletedOnTime);
         Assert.All(complete.Participants, p => Assert.NotNull(p.SignedAtUtc));
         Assert.Collection(complete.Items.Select(x => x.CheckedByParticipantId).Distinct(), _ => { }, _ => { });
         Assert.Equal(complete.CompletedAtUtc, Payload<DailyCleaningDTO>(await repo.SignAsync(s.Second, s.Company, s.Location, id, new() { Confirmed = true }, default)).CompletedAtUtc);
-        Assert.Equal(id, Payload<DailyCleaningDTO>(await repo.GetDailyAsync(s.Customer, s.Company, s.Location, Day, default)).ExecutionId);
+        await using var reloaded = Database.CreateDbContext();
+        var persisted = Payload<DailyCleaningDTO>(await new CleaningWorkflowRepository(reloaded, s.Clock)
+            .GetDailyAsync(s.Customer, s.Company, s.Location, Day, default));
+        Assert.Equal(id, persisted.ExecutionId);
+        Assert.Equal(complete.CompletedAtUtc, persisted.CompletedAtUtc);
+        Assert.Equal(complete.Participants[1].SignedAtUtc, persisted.Participants[1].SignedAtUtc);
         Assert.Equal(404, (await repo.GetDailyAsync(s.Other, s.Company, s.Location, Day, default)).StatusCode);
         Assert.Equal(1, await db.CleaningExecutions.CountAsync(x => x.CompanyId == s.Company));
     });
