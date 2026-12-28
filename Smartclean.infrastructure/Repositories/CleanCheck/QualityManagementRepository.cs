@@ -104,20 +104,30 @@ public sealed class QualityManagementRepository(AppDbContext db, TimeProvider cl
 
     private async Task<WorkflowResult> Write(Func<Task<WorkflowResult>> action, CancellationToken ct)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         try
         {
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
             var result = await action();
             if (result.StatusCode is >= 200 and < 300) await tx.CommitAsync(ct);
             return result;
         }
-        catch (Exception ex) when (ex is DbUpdateConcurrencyException ||
-            (ex as PostgresException ?? ex.InnerException as PostgresException)?.SqlState is
-                PostgresErrorCodes.UniqueViolation or PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.ForeignKeyViolation)
+        catch (Exception ex) when (IsWriteConflict(ex))
         {
             db.ChangeTracker.Clear();
             return Conflict();
         }
+    }
+
+    private static bool IsWriteConflict(Exception exception)
+    {
+        for (Exception? e = exception; e is not null; e = e.InnerException)
+        {
+            if (e is DbUpdateConcurrencyException) return true;
+            if (e is PostgresException pg && pg.SqlState is
+                PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected or
+                PostgresErrorCodes.UniqueViolation or PostgresErrorCodes.ForeignKeyViolation) return true;
+        }
+        return false;
     }
 
     private void Event(CleaningComplaint complaint, CleanCheckActor a, string? note, DateTime now) =>
