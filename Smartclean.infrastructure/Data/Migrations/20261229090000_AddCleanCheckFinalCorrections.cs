@@ -10,6 +10,8 @@ public partial class AddCleanCheckFinalCorrections : Migration
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.AddColumn<DateOnly>("ActualEndDate", "Contracts", type: "date", schema: "cleancheck", nullable: true);
+        migrationBuilder.AddCheckConstraint("CK_Contracts_ActualEnd", "Contracts",
+            "\"ActualEndDate\" IS NULL OR (\"Status\" IN (2, 3) AND (\"EndDate\" IS NULL OR \"ActualEndDate\" <= \"EndDate\"))", schema: "cleancheck");
         // Only a documented planned expiry can be backfilled; do not invent a termination date.
         migrationBuilder.Sql("""
             UPDATE cleancheck."Contracts" SET "ActualEndDate" = "EndDate"
@@ -32,6 +34,7 @@ public partial class AddCleanCheckFinalCorrections : Migration
         migrationBuilder.DropColumn("ExcusedAtUtc", "CleaningExecutionParticipants", schema: "cleancheck");
         migrationBuilder.DropColumn("ExcusedByUserId", "CleaningExecutionParticipants", schema: "cleancheck");
         migrationBuilder.DropColumn("ExcuseReason", "CleaningExecutionParticipants", schema: "cleancheck");
+        migrationBuilder.DropCheckConstraint("CK_Contracts_ActualEnd", "Contracts", schema: "cleancheck");
         migrationBuilder.DropColumn("ActualEndDate", "Contracts", schema: "cleancheck");
     }
 }

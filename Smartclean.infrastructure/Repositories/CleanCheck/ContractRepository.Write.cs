@@ -294,7 +294,12 @@ namespace Smartclean.infrastructure.Repositories.CleanCheck
                                 links.Any(l => l.LocationId == e.LocationId && l.StartDate <= e.WorkDate &&
                                     (l.EndDate == null || l.EndDate >= e.WorkDate)), cancellationToken) ||
                             await _context.SiteMonthlyReports.AnyAsync(r => r.CompanyId == companyId &&
-                                r.Month >= firstMonth && links.Any(l => l.LocationId == r.LocationId), cancellationToken))
+                                r.Month >= firstMonth && r.Month <= oldEnd &&
+                                links.Any(l => l.LocationId == r.LocationId && (l.EndDate == null || l.EndDate >= firstAffected)), cancellationToken) ||
+                            await _context.SiteEvaluations.AnyAsync(r => r.CompanyId == companyId &&
+                                r.PeriodStart > last && r.PeriodStart <= oldEnd &&
+                                links.Any(l => l.LocationId == r.LocationId && l.StartDate <= r.PeriodEnd &&
+                                    (l.EndDate == null || l.EndDate >= r.PeriodStart)), cancellationToken))
                             return Result(ContractOperationStatus.ContractHasFinancialHistory);
                     }
                 }

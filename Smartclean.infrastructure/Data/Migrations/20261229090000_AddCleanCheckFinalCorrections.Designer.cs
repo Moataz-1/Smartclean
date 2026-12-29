@@ -452,6 +452,8 @@ namespace Smartclean.infrastructure.Data.Migrations
 
                     b.ToTable("Contracts", "cleancheck", t =>
                         {
+                            t.HasCheckConstraint("CK_Contracts_ActualEnd", "\"ActualEndDate\" IS NULL OR (\"Status\" IN (2, 3) AND (\"EndDate\" IS NULL OR \"ActualEndDate\" <= \"EndDate\"))");
+
                             t.HasCheckConstraint("CK_Contracts_DateRange", "\"EndDate\" IS NULL OR \"EndDate\" >= \"StartDate\"");
 
                             t.HasCheckConstraint("CK_Contracts_Status", "\"Status\" IN (0, 1, 2, 3)");

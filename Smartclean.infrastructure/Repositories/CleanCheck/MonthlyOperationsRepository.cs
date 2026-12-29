@@ -155,6 +155,14 @@ public sealed class MonthlyOperationsRepository(AppDbContext db,TimeProvider clo
         var eval=await db.SiteEvaluations.AsNoTracking().SingleOrDefaultAsync(x=>x.CompanyId==c && x.LocationId==l && x.Kind==EvaluationKind.Monthly && x.PeriodStart==month,ct);
         if(eval==null) return Conflict("Pflicht-Monatsbewertung fehlt");
         var end=month.AddMonths(1);
+        // A recoverable, fully checked run with a genuine signer must not be
+        // irreversibly archived while another participant still needs resolution.
+        if (await db.CleaningExecutions.AnyAsync(e => e.CompanyId == c && e.LocationId == l &&
+            e.WorkDate >= month && e.WorkDate < end && e.CompletedAtUtc == null &&
+            e.Checks.Any() && e.Checks.All(check => check.CheckedAtUtc != null) &&
+            e.Participants.Any(p => p.SignedAtUtc != null) &&
+            e.Participants.Any(p => p.SignedAtUtc == null && p.ExcusedAtUtc == null), ct))
+            return Conflict("Offene Mitarbeiterbestätigungen vor Archivierung klären");
         var previous=await db.SiteEvaluations.Where(x=>x.CompanyId==c && x.LocationId==l && x.Kind==EvaluationKind.Monthly && x.PeriodStart==month.AddMonths(-1))
             .Select(x=>(int?)x.Stars).SingleOrDefaultAsync(ct);
         var days=await Days(c,l,month,coverage,ct);

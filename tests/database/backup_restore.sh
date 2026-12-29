@@ -384,4 +384,5 @@ test "$(psql_test "$restore_db" -c 'SELECT count(*) FROM cleancheck."Contracts" 
 test "$(psql_test "$restore_db" -c 'SELECT count(*) FROM cleancheck."CleaningExecutionParticipants" WHERE "ExcusedAtUtc" IS NOT NULL AND "ExcusedByUserId" IS NOT NULL AND "ExcuseReason" IS NOT NULL AND "SignedAtUtc" IS NULL')" = 1
 test "$(psql_test "$restore_db" -c "SELECT count(*) FROM pg_constraint WHERE conname='CK_CleaningParticipants_Excuse' AND contype='c'")" = 1
 test "$(psql_test "$restore_db" -c "SELECT count(*) FROM pg_constraint WHERE conname='FK_CleaningParticipants_ExcusedBy' AND contype='f' AND confdeltype='n'")" = 1
+test "$(psql_test "$restore_db" -c "SELECT count(*) FROM pg_constraint WHERE conname='CK_Contracts_ActualEnd' AND contype='c'")" = 1
 echo "PASS: actual contract-end date and administrative excuse audit survived restore."

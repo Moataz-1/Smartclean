@@ -250,7 +250,14 @@ public sealed class CleaningWorkflowIntegrationTests(PostgreSqlDatabaseFixture d
             Payload<DailyCleaningDTO>(await repo.CheckAsync(s.Employee, s.Company, s.Location, id, check.CheckId!.Value, new() { IsDone = true }, default));
         var signed = Payload<DailyCleaningDTO>(await repo.SignAsync(s.Employee, s.Company, s.Location, id, new() { Confirmed = true }, default));
         Assert.Null(signed.CompletedAtUtc);
-        s.Clock.Now = s.Clock.Now.AddDays(1);
+        s.Clock.Now = new(2027,2,1,12,0,0,TimeSpan.Zero);
+        var evaluations = new EvaluationWorkflowRepository(db, s.Clock);
+        var reports = new MonthlyOperationsRepository(db, s.Clock, evaluations);
+        Assert.Equal(201, (await evaluations.SubmitAsync(s.Customer, s.Company, s.Location, Monthly(false), default)).StatusCode);
+        var month = new ReportMonthDTO { Month = new(2027,1,1) };
+        var blocked = await reports.CreateReportAsync(s.Admin, s.Company, s.Location, month, default);
+        Assert.Equal(409, blocked.StatusCode);
+        Assert.Contains("Mitarbeiterbestätigungen", blocked.Message);
         Assert.Equal(403, (await repo.ExcuseAsync(s.Customer, s.Company, s.Location, id, second, new() { Reason = "Fehlt" }, default)).StatusCode);
         Assert.Equal(400, (await repo.ExcuseAsync(s.Admin, s.Company, s.Location, id, second, new() { Reason = "  " }, default)).StatusCode);
         var complete = Payload<DailyCleaningDTO>(await repo.ExcuseAsync(s.Admin, s.Company, s.Location, id, second, new() { Reason = "Ausgeschieden" }, default));
@@ -263,6 +270,7 @@ public sealed class CleaningWorkflowIntegrationTests(PostgreSqlDatabaseFixture d
         Assert.Equal(409, (await repo.SignAsync(s.Second, s.Company, s.Location, id, new() { Confirmed = true }, default)).StatusCode);
         var customer = Payload<DailyCleaningDTO>(await repo.GetDailyAsync(s.Customer, s.Company, s.Location, Day, default));
         Assert.Null(customer.Participants.Single(p => p.Id == second).ExcuseReason);
+        Assert.Equal(201, (await reports.CreateReportAsync(s.Admin, s.Company, s.Location, month, default)).StatusCode);
     });
 
     [Fact]

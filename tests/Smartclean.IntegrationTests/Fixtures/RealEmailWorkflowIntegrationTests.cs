@@ -204,6 +204,7 @@ public sealed class RealEmailWorkflowIntegrationTests : PostgreSqlIntegrationTes
             Assert.Equal("application/pdf", attachment.ContentType.MimeType);
             Assert.Equal($"SmartClean-{month:yyyy-MM}.pdf", attachment.FileName);
             using var decoded = new MemoryStream();
+            Assert.NotNull(attachment.Content);
             attachment.Content.DecodeTo(decoded);
             Assert.Equal(expectedPdf, decoded.ToArray());
         }

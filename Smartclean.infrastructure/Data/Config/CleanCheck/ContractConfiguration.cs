@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Smartclean.Domain.Entities.CleanCheck;
 
@@ -14,6 +14,10 @@ namespace Smartclean.infrastructure.Data.Config.CleanCheck
                 table.HasCheckConstraint(
                     "CK_Contracts_DateRange",
                     "\"EndDate\" IS NULL OR \"EndDate\" >= \"StartDate\"");
+
+                table.HasCheckConstraint(
+                    "CK_Contracts_ActualEnd",
+                    "\"ActualEndDate\" IS NULL OR (\"Status\" IN (2, 3) AND (\"EndDate\" IS NULL OR \"ActualEndDate\" <= \"EndDate\"))");
 
                 table.HasCheckConstraint(
                     "CK_Contracts_Status",
