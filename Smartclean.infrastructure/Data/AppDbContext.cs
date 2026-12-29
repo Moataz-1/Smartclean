@@ -49,6 +49,13 @@ namespace Smartclean.infrastructure.Data
         public DbSet<OfficeInspectionItem> OfficeInspectionItems { get; set; }
         public DbSet<OfficeInspectionPhoto> OfficeInspectionPhotos { get; set; }
 
+        public DbSet<SiteMonthlyReport> SiteMonthlyReports { get; set; }
+        public DbSet<ReportEmailPreference> ReportEmailPreferences { get; set; }
+        public DbSet<ReportEmailDelivery> ReportEmailDeliveries { get; set; }
+        public DbSet<MonthlyBonus> MonthlyBonuses { get; set; }
+        public DbSet<MonthlyBonusShare> MonthlyBonusShares { get; set; }
+        public DbSet<CleanCheckNotification> CleanCheckNotifications { get; set; }
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);

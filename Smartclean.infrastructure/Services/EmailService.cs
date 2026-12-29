@@ -47,10 +47,17 @@ namespace Smartclean.infrastructure.Services
 
             message.Subject = emailDTO.Subject;
 
-            message.Body = new TextPart("html")
+            if (emailDTO.AttachmentBytes is { Length: > 0 } pdf &&
+                !string.IsNullOrWhiteSpace(emailDTO.AttachmentName))
             {
-                Text = emailDTO.Content
-            };
+                var body = new BodyBuilder { HtmlBody = emailDTO.Content };
+                body.Attachments.Add(emailDTO.AttachmentName, pdf, new ContentType("application", "pdf"));
+                message.Body = body.ToMessageBody();
+            }
+            else
+            {
+                message.Body = new TextPart("html") { Text = emailDTO.Content };
+            }
 
             using var timeout =
                 CancellationTokenSource

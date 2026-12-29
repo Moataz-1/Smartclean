@@ -1307,6 +1307,264 @@ namespace Smartclean.infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.SiteMonthlyReport", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("LocationId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("Month")
+                        .HasColumnType("date");
+
+                    b.Property<string>("SnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<byte[]>("Pdf")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "LocationId", "Month")
+                        .IsUnique()
+                        .HasDatabaseName("IX_SiteMonthlyReports_Site_Month");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("IX_SiteMonthlyReports_Creator");
+
+                    b.ToTable("SiteMonthlyReports", "cleancheck", t =>
+                        {
+                            t.HasCheckConstraint("CK_SiteMonthlyReports_Month", "EXTRACT(DAY FROM \"Month\") = 1");
+                            t.HasCheckConstraint("CK_SiteMonthlyReports_Size", "octet_length(\"Pdf\") BETWEEN 5 AND 5000000");
+                        });
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.ReportEmailPreference", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CompanyCustomerId")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyCustomerId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_ReportEmailPreferences_Customer");
+
+                    b.ToTable("ReportEmailPreferences", "cleancheck", t =>
+                        {
+                        });
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.ReportEmailDelivery", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ReportId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("CompanyCustomerId")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReportId", "CompanyCustomerId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_ReportEmailDeliveries_Report_Customer");
+
+                    b.HasIndex("JobId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_ReportEmailDeliveries_Job");
+
+                    b.HasIndex("CompanyCustomerId")
+                        .HasDatabaseName("IX_ReportEmailDeliveries_Customer");
+
+                    b.ToTable("ReportEmailDeliveries", "cleancheck", t =>
+                        {
+                        });
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.MonthlyBonus", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("FinanceId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ReportId")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("MaximumCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("AwardedCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("QualityBasisPoints")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ScheduledDays")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("CompletedDays")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("ApprovedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ApprovedByUserId")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FinanceId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_MonthlyBonuses_Finance");
+
+                    b.HasIndex("ReportId")
+                        .HasDatabaseName("IX_MonthlyBonuses_Report");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("IX_MonthlyBonuses_Creator");
+
+                    b.HasIndex("ApprovedByUserId")
+                        .HasDatabaseName("IX_MonthlyBonuses_Approver");
+
+                    b.ToTable("MonthlyBonuses", "cleancheck", t =>
+                        {
+                            t.HasCheckConstraint("CK_MonthlyBonuses_Range", "\"MaximumCents\" >= 0 AND \"AwardedCents\" BETWEEN 0 AND \"MaximumCents\" AND \"QualityBasisPoints\" BETWEEN 0 AND 10000 AND \"ScheduledDays\" > 0 AND \"CompletedDays\" BETWEEN 0 AND \"ScheduledDays\"");
+                        });
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.MonthlyBonusShare", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BonusId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ParticipantId")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("AmountCents")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BonusId", "ParticipantId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_MonthlyBonusShares_Bonus_Participant");
+
+                    b.HasIndex("ParticipantId")
+                        .HasDatabaseName("IX_MonthlyBonusShares_Participant");
+
+                    b.ToTable("MonthlyBonusShares", "cleancheck", t =>
+                        {
+                            t.HasCheckConstraint("CK_MonthlyBonusShares_Amount", "\"AmountCents\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CleanCheckNotification", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("RecipientUserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("RecipientRole")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("LocationId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("EventKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ReadAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecipientUserId", "EventKey")
+                        .IsUnique()
+                        .HasDatabaseName("IX_CleanCheckNotifications_Recipient_Event");
+
+                    b.HasIndex("RecipientUserId", "CreatedAtUtc", "Id")
+                        .HasDatabaseName("IX_CleanCheckNotifications_Recipient_Date");
+
+                    b.HasIndex("CompanyId", "LocationId")
+                        .HasDatabaseName("IX_CleanCheckNotifications_Location");
+
+                    b.ToTable("CleanCheckNotifications", "cleancheck", t =>
+                        {
+                            t.HasCheckConstraint("CK_CleanCheckNotifications_Time", "\"ReadAtUtc\" IS NULL OR \"ReadAtUtc\" >= \"CreatedAtUtc\"");
+                        });
+                });
+
             modelBuilder.Entity("Smartclean.Domain.Entities.Product.Category", b =>
                 {
                     b.Property<int>("Id")
@@ -1831,6 +2089,129 @@ namespace Smartclean.infrastructure.Migrations
                     b.Navigation("Item");
                 });
 
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.SiteMonthlyReport", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.CleaningLocation", "Location")
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "LocationId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SiteMonthlyReports_Location");
+
+                    b.HasOne("Smartclean.Domain.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("FK_SiteMonthlyReports_Creator");
+
+                    b.Navigation("Location");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.ReportEmailPreference", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.CompanyCustomer", "CompanyCustomer")
+                        .WithMany()
+                        .HasForeignKey("CompanyCustomerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_ReportEmailPreferences_Customer");
+
+                    b.Navigation("CompanyCustomer");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.ReportEmailDelivery", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.SiteMonthlyReport", "Report")
+                        .WithMany()
+                        .HasForeignKey("ReportId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_ReportEmailDeliveries_Report");
+
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.CompanyCustomer", "CompanyCustomer")
+                        .WithMany()
+                        .HasForeignKey("CompanyCustomerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_ReportEmailDeliveries_Customer");
+
+                    b.Navigation("Report");
+                    b.Navigation("CompanyCustomer");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.MonthlyBonus", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.ContractLocationMonth", "Finance")
+                        .WithMany()
+                        .HasForeignKey("FinanceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_MonthlyBonuses_Finance");
+
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.SiteMonthlyReport", "Report")
+                        .WithMany()
+                        .HasForeignKey("ReportId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_MonthlyBonuses_Report");
+
+                    b.HasOne("Smartclean.Domain.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("FK_MonthlyBonuses_Creator");
+
+                    b.HasOne("Smartclean.Domain.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("FK_MonthlyBonuses_Approver");
+
+                    b.Navigation("Finance");
+                    b.Navigation("Report");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.MonthlyBonusShare", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.MonthlyBonus", "Bonus")
+                        .WithMany("Shares")
+                        .HasForeignKey("BonusId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_MonthlyBonusShares_Bonus");
+
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.CleaningExecutionParticipant", "Participant")
+                        .WithMany()
+                        .HasForeignKey("ParticipantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_MonthlyBonusShares_Participant");
+
+                    b.Navigation("Bonus");
+                    b.Navigation("Participant");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.CleanCheckNotification", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("RecipientUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_CleanCheckNotifications_Recipient");
+
+                    b.HasOne("Smartclean.Domain.Entities.CleanCheck.CleaningLocation", "Location")
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "LocationId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CleanCheckNotifications_Location");
+
+                    b.Navigation("Location");
+                });
+
             modelBuilder.Entity("Smartclean.Domain.Entities.Product.Photo", b =>
                 {
                     b.HasOne("Smartclean.Domain.Entities.Product.Product", null)
@@ -1921,6 +2302,11 @@ namespace Smartclean.infrastructure.Migrations
             modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.OfficeInspectionItem", b =>
                 {
                     b.Navigation("Photo");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.MonthlyBonus", b =>
+                {
+                    b.Navigation("Shares");
                 });
 
 #pragma warning restore 612, 618

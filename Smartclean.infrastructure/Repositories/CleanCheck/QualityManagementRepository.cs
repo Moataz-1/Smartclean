@@ -156,6 +156,9 @@ public sealed class QualityManagementRepository(AppDbContext db, TimeProvider cl
             db.CleaningComplaints.Add(complaint);
             Event(complaint, a, null, now);
             await db.SaveChangesAsync(ct);
+            await NotificationFanout.Admins(db,c,l,$"complaint:{complaint.Id}:new",
+                complaint.RequiresVisit ? "Neue wiederholte Reklamation: Kontrollbesuch erforderlich." : "Eine neue Reklamation ist eingegangen.",now,ct);
+            await db.SaveChangesAsync(ct);
             return new WorkflowResult(201, Describe(complaint, Admin(a), now));
         }, ct);
 
@@ -189,6 +192,10 @@ public sealed class QualityManagementRepository(AppDbContext db, TimeProvider cl
             if (x.Status == ComplaintStatus.Reopened) { x.ResolvedAtUtc = null; x.ClosedAtUtc = null; }
             x.Revision++;
             Event(x, a, d.Note, now);
+            if (a.Role != AppRoles.Customer)
+                await NotificationFanout.Customers(db,c,l,$"complaint:{x.Id}:status:{x.Revision}","Der Status einer Reklamation wurde geändert.",now,ct);
+            else
+                await NotificationFanout.Admins(db,c,l,$"complaint:{x.Id}:status:{x.Revision}","Ein Kunde hat eine Reklamation aktualisiert.",now,ct);
             await db.SaveChangesAsync(ct);
             return Ok(Describe(x, Admin(a), now));
         }, ct);

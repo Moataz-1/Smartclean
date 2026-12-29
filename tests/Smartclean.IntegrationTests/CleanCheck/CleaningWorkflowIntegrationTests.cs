@@ -71,6 +71,15 @@ public sealed class CleaningWorkflowIntegrationTests(PostgreSqlDatabaseFixture d
         {
             await using var cleanup = Database.CreateDbContext();
             var ids = new[] { a.Id, b.Id };
+            var reports = cleanup.SiteMonthlyReports.Where(x => ids.Contains(x.CompanyId)).Select(x => x.Id);
+            var mailJobs = await cleanup.ReportEmailDeliveries.Where(x => reports.Contains(x.ReportId)).Select(x => x.JobId).ToListAsync();
+            await cleanup.MonthlyBonuses.Where(x => reports.Contains(x.ReportId)).ExecuteDeleteAsync();
+            await cleanup.SiteMonthlyReports.Where(x => ids.Contains(x.CompanyId)).ExecuteDeleteAsync();
+            await cleanup.EmailJobs.Where(x => mailJobs.Contains(x.Id)).ExecuteDeleteAsync();
+            await cleanup.ReportEmailPreferences.Where(x => ids.Contains(x.CompanyCustomer.CompanyId)).ExecuteDeleteAsync();
+            await cleanup.CleanCheckNotifications.Where(x => ids.Contains(x.CompanyId)).ExecuteDeleteAsync();
+            await cleanup.ContractLocationMonths.Where(x => ids.Contains(x.ContractLocation.CompanyId)).ExecuteDeleteAsync();
+            await cleanup.ContractMonths.Where(x => ids.Contains(x.Contract.CompanyId)).ExecuteDeleteAsync();
             await cleanup.OfficeInspections.Where(x => ids.Contains(x.CompanyId)).ExecuteDeleteAsync();
             await cleanup.CleaningComplaints.Where(x => ids.Contains(x.CompanyId)).ExecuteDeleteAsync();
             await cleanup.SiteEvaluations.Where(x => ids.Contains(x.CompanyId)).ExecuteDeleteAsync();
@@ -583,4 +592,105 @@ public sealed class CleaningWorkflowIntegrationTests(PostgreSqlDatabaseFixture d
             return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
         }
     }
+
+    [Fact]
+    public Task MonthlyReport_ArchiveEmailConsentAndRevokedAccess() => WithScenario(async s =>
+    {
+        await using var db = Database.CreateDbContext();
+        var evaluations = new EvaluationWorkflowRepository(db, s.Clock);
+        var repo = new MonthlyOperationsRepository(db, s.Clock, evaluations);
+        var month = new ReportMonthDTO { Month = new(2027,1,1) };
+        Assert.Equal(400, (await repo.CreateReportAsync(s.Admin,s.Company,s.Location,month,default)).StatusCode);
+        s.Clock.Now = new(2027,2,1,12,0,0,TimeSpan.Zero);
+        Assert.Equal(409, (await repo.CreateReportAsync(s.Admin,s.Company,s.Location,month,default)).StatusCode);
+        Assert.Equal(201, (await evaluations.SubmitAsync(s.Customer,s.Company,s.Location,Monthly(false),default)).StatusCode);
+        Assert.False(Json(await repo.PreferenceAsync(s.Customer,s.Company,null,default)).GetProperty("emailEnabled").GetBoolean());
+        Assert.Equal(404, (await repo.PreferenceAsync(s.Other,s.Company,true,default)).StatusCode);
+        Assert.Equal(200, (await repo.PreferenceAsync(s.Customer,s.Company,true,default)).StatusCode);
+        Assert.Equal(403, (await repo.CreateReportAsync(s.Customer,s.Company,s.Location,month,default)).StatusCode);
+        var report=Payload<ReportHeader>(await repo.CreateReportAsync(s.Admin,s.Company,s.Location,month,default),201);
+        Assert.Equal(409, (await repo.CreateReportAsync(s.Admin,s.Company,s.Location,month,default)).StatusCode);
+        var snapshot=Json(await repo.ReportAsync(s.Customer,s.Company,report.Id,false,default)).GetProperty("report");
+        Assert.Equal(2,snapshot.GetProperty("stars").GetInt32());
+        Assert.False(snapshot.TryGetProperty("profit",out _));
+        Assert.False(snapshot.TryGetProperty("employeeUserId",out _));
+        var pdf=Payload<byte[]>(await repo.ReportAsync(s.Customer,s.Company,report.Id,true,default));
+        Assert.StartsWith("%PDF-1.4",System.Text.Encoding.ASCII.GetString(pdf));
+        Assert.Equal(404,(await repo.ReportAsync(s.Other,s.Company,report.Id,true,default)).StatusCode);
+        Assert.Equal(403,(await repo.ReportAsync(s.Employee,s.Company,report.Id,true,default)).StatusCode);
+        var delivery=await db.ReportEmailDeliveries.SingleAsync(x=>x.ReportId==report.Id);
+        var attachment=await repo.PrepareAsync(delivery.JobId,"sender@example.invalid",default);
+        Assert.NotNull(attachment);
+        Assert.Equal(pdf,attachment.AttachmentBytes);
+        Assert.Equal("SmartClean-2027-01.pdf",attachment.AttachmentName);
+        await repo.PreferenceAsync(s.Customer,s.Company,false,default);
+        Assert.Null(await repo.PrepareAsync(delivery.JobId,"sender@example.invalid",default));
+        var notifications=Json(await repo.NotificationsAsync(s.Customer,new(),default)).GetProperty("data");
+        var notificationId=notifications[0].GetProperty("id").GetInt32();
+        Assert.Equal(404,(await repo.MarkReadAsync(s.Other,notificationId,default)).StatusCode);
+        var read=Json(await repo.MarkReadAsync(s.Customer,notificationId,default)).GetProperty("readAtUtc");
+        Assert.Equal(read.GetString(),Json(await repo.MarkReadAsync(s.Customer,notificationId,default)).GetProperty("readAtUtc").GetString());
+        await db.CustomerLocationAccesses.Where(x=>x.LocationId==s.Location).ExecuteDeleteAsync();
+        Assert.Equal(404,(await repo.ReportAsync(s.Customer,s.Company,report.Id,true,default)).StatusCode);
+        Assert.Equal(pdf,Payload<byte[]>(await repo.ReportAsync(s.Admin,s.Company,report.Id,true,default)));
+    });
+
+    [Fact]
+    public Task MonthlyBonus_TwoWorkers_Replacement_ApprovedOnly_ExactCents() => WithScenario(async s =>
+    {
+        await using var db=Database.CreateDbContext();
+        var workflow=new CleaningWorkflowRepository(db,s.Clock);
+        var evaluations=new EvaluationWorkflowRepository(db,s.Clock);
+        var repo=new MonthlyOperationsRepository(db,s.Clock,evaluations);
+        var link=await db.ContractLocations.AsTracking().SingleAsync(x=>x.LocationId==s.Location);
+        link.EndDate=Day.AddDays(1);
+        await db.SaveChangesAsync();
+        await Approved(workflow,s);
+        var first=Payload<DailyCleaningDTO>(await workflow.StartAsync(s.Employee,s.Company,s.Location,default),201);
+        Payload<DailyCleaningDTO>(await workflow.StartAsync(s.Second,s.Company,s.Location,default));
+        async Task Finish(DailyCleaningDTO run,CleanCheckActor who)
+        {
+            foreach(var item in run.Items)
+                Payload<DailyCleaningDTO>(await workflow.CheckAsync(who,s.Company,s.Location,run.ExecutionId!.Value,item.CheckId!.Value,new(){IsDone=true},default));
+            Payload<DailyCleaningDTO>(await workflow.SignAsync(who,s.Company,s.Location,run.ExecutionId!.Value,new(){Confirmed=true},default));
+        }
+        await Finish(first,s.Employee);
+        Payload<DailyCleaningDTO>(await workflow.SignAsync(s.Second,s.Company,s.Location,first.ExecutionId!.Value,new(){Confirmed=true},default));
+        s.Clock.Now=s.Clock.Now.AddDays(1);
+        var second=Payload<DailyCleaningDTO>(await workflow.StartAsync(s.Second,s.Company,s.Location,default),201);
+        await Finish(second,s.Second);
+        s.Clock.Now=new(2027,2,1,12,0,0,TimeSpan.Zero);
+        var evaluation=Monthly(false);
+        evaluation.Stars=5;evaluation.CleanlinessStars=5;evaluation.ThoroughnessStars=5;evaluation.ChecklistStars=5;
+        Assert.Equal(201,(await evaluations.SubmitAsync(s.Customer,s.Company,s.Location,evaluation,default)).StatusCode);
+        var month=new ContractMonth{ContractId=link.ContractId,Month=new(2027,1,1)};
+        db.ContractMonths.Add(month);
+        await db.SaveChangesAsync();
+        var finance=new ContractLocationMonth{ContractId=link.ContractId,ContractMonthId=month.Id,ContractLocationId=link.Id,RevenueNet=750,EmployeeCosts=250};
+        db.ContractLocationMonths.Add(finance);
+        await db.SaveChangesAsync();
+        Assert.Equal(409,(await repo.CreateBonusAsync(s.Admin,s.Company,finance.Id,default)).StatusCode);
+        month.Status=ContractMonthStatus.Closed;month.ClosedAtUtc=s.Clock.Now.UtcDateTime;month.ClosedByUserId=s.Admin.UserId;
+        await db.SaveChangesAsync();
+        Assert.Equal(409,(await repo.CreateBonusAsync(s.Admin,s.Company,finance.Id,default)).StatusCode);
+        Assert.Equal(201,(await repo.CreateReportAsync(s.Admin,s.Company,s.Location,new(){Month=month.Month},default)).StatusCode);
+        var bonus=Payload<BonusDetailDTO>(await repo.CreateBonusAsync(s.Admin,s.Company,finance.Id,default),201);
+        Assert.Equal(10000L,bonus.MaximumCents);
+        Assert.Equal(10000L,bonus.AwardedCents);
+        Assert.Equal(2,bonus.ScheduledDays);
+        Assert.Equal(2500L,bonus.Shares.Where(x=>x.EmployeeUserId==s.Employee.UserId).Sum(x=>x.AmountCents));
+        Assert.Equal(7500L,bonus.Shares.Where(x=>x.EmployeeUserId==s.Second.UserId).Sum(x=>x.AmountCents));
+        Assert.Equal(0,Json(await repo.MyBonusesAsync(s.Employee,new(),default)).GetProperty("totalCount").GetInt32());
+        Assert.Equal(0,Json(await repo.NotificationsAsync(s.Employee,new(),default)).GetProperty("totalCount").GetInt32());
+        Assert.Equal(403,(await repo.BonusAsync(s.Customer,s.Company,bonus.Id,default)).StatusCode);
+        Assert.Equal(404,(await repo.BonusAsync(s.Admin,s.OtherCompany,bonus.Id,default)).StatusCode);
+        Assert.Equal(409,(await repo.CreateBonusAsync(s.Admin,s.Company,finance.Id,default)).StatusCode);
+        Assert.Equal(200,(await repo.ApproveBonusAsync(s.Admin,s.Company,bonus.Id,default)).StatusCode);
+        Assert.Equal(409,(await repo.ApproveBonusAsync(s.Admin,s.Company,bonus.Id,default)).StatusCode);
+        var own=Json(await repo.MyBonusesAsync(s.Employee,new(),default)).GetProperty("data")[0];
+        Assert.Equal(2500L,own.GetProperty("amountCents").GetInt64());
+        Assert.False(own.TryGetProperty("maximumCents",out _));
+        Assert.Equal(1,Json(await repo.NotificationsAsync(s.Employee,new(),default)).GetProperty("totalCount").GetInt32());
+        Assert.Equal(1,Json(await repo.NotificationsAsync(s.Second,new(),default)).GetProperty("totalCount").GetInt32());
+    });
 }

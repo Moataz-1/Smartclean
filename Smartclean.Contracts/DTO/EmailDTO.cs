@@ -14,6 +14,11 @@
         public string From { get; set; }
         public string Subject { get; set; }
         public string Content { get; set; }
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public byte[]? AttachmentBytes { get; set; }
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string? AttachmentName { get; set; }
     }
 }
-

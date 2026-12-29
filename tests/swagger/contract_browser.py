@@ -89,6 +89,11 @@ class Swagger:
             assert png.startswith(b"\x89PNG\r\n\x1a\n")
             (OUTPUT / "smartclean-bewertungen.png").write_bytes(png)
             return None, response.headers
+        if response.headers.get("content-type", "").startswith("application/pdf"):
+            pdf = response.body()
+            assert pdf.startswith(b"%PDF-1.4") and pdf.endswith(b"%%EOF\n")
+            (OUTPUT / "smartclean-monatsbericht.pdf").write_bytes(pdf)
+            return None, response.headers
         try:
             payload = response.json()
         except ValueError:
@@ -559,9 +564,44 @@ def run(browser):
             assert headers["content-type"].startswith("image/jpeg")
             result, _ = customer.call("Büroprüfung mit sechs Bereichen", "GET", inspections + "/{inspectionId}", 200, params=ip, capture="14-buero-pruefung.png")
             assert result["items"][0]["hasPhoto"]
+            # CC-15–17: archived report, email preference, approval-only notification privacy.
+            report_root = "/api/cleancheck/companies/{companyId}/monthly-reports"
+            preference = "/api/cleancheck/companies/{companyId}/report-email-preference"
+            notifications = "/api/cleancheck/me/notifications"
+            pref, _ = customer.call("Monatsbericht bleibt standardmäßig im Programm", "GET", preference, 200, params=ca)
+            assert pref["emailEnabled"] is False
+            customer.call("E-Mail-Berichte freiwillig aktivieren", "PUT", preference, 200, params=ca, body={"emailEnabled": True})
+            customer.call("E-Mail-Berichte wieder abwählen", "PUT", preference, 200, params=ca, body={"emailEnabled": False})
+            report_input = {"month": previous_month.isoformat()}
+            customer.call("Kunde darf keine Berichte archivieren", "POST", scoped + "/monthly-reports", 403, params=pc, body=report_input)
+            admin.call("Pflichtbewertung am zweiten Standort fehlt", "POST", scoped + "/monthly-reports", 409, params=pd, body=report_input)
+            report, _ = admin.call("Monatsbericht archivieren", "POST", scoped + "/monthly-reports", 201, params=pc, body=report_input)
+            rp = dict(ca, reportId=report["id"])
+            admin.call("Doppelte Archivierung ablehnen", "POST", scoped + "/monthly-reports", 409, params=pc, body=report_input)
+            report_page, _ = customer.call("Kunde sieht archivierten Bericht", "GET", report_root, 200, params=ca)
+            assert report_page["totalCount"] == 1
+            detail, _ = customer.call("Monatsbericht mit Bewertung ohne Finanzdetails", "GET", report_root+"/{reportId}", 200, params=rp, capture="15-monatsbericht.png")
+            assert detail["report"]["stars"] == 2 and "profit" not in detail["report"]
+            _, pdf_headers = customer.call("Archiviertes PDF herunterladen", "GET", report_root+"/{reportId}/pdf", 200, params=rp)
+            assert pdf_headers["content-type"].startswith("application/pdf")
+            outsider.call("Fremder Kunde darf PDF nicht lesen", "GET", report_root+"/{reportId}/pdf", 404, params=rp)
+            worker.call("Mitarbeiter darf Kundenbericht nicht sehen", "GET", report_root+"/{reportId}", 403, params=rp)
+            customer.call("Kunde darf keine Prämie berechnen", "POST", "/api/cleancheck/companies/{companyId}/finances/{financeId}/bonus", 403, params=dict(ca, financeId=2147483647))
+            admin.call("Unbekannter Finanzmonat", "POST", "/api/cleancheck/companies/{companyId}/finances/{financeId}/bonus", 404, params=dict(ca, financeId=2147483647))
+            bonuses, _ = worker.call("Keine Prämie vor Genehmigung", "GET", "/api/cleancheck/me/bonuses", 200)
+            assert bonuses["totalCount"] == 0
+            notes, _ = worker.call("Mitarbeiter erhält keine Kundennachrichten", "GET", notifications, 200)
+            assert notes["totalCount"] == 0
+            notes, _ = customer.call("Kunde sieht eigene Benachrichtigungen", "GET", notifications, 200, capture="17-benachrichtigungen.png")
+            assert notes["totalCount"] > 0
+            note_id = notes["data"][0]["id"]
+            outsider.call("Fremde Nachricht kann nicht gelesen werden", "PUT", notifications+"/{notificationId}/read", 404, params={"notificationId":note_id})
+            read, _ = customer.call("Eigene Meldung als gelesen markieren", "PUT", notifications+"/{notificationId}/read", 200, params={"notificationId":note_id})
+            assert read["readAtUtc"]
             admin.call("Standortzugriff entziehen", "DELETE", LOCATIONS + "/{locationId}/customers/{companyCustomerId}",
                        200, params=dict(pc, companyCustomerId=member))
             customer.call("Entzogener Zugriff wirkt sofort", "GET", daily, 404, params=pc)
+            customer.call("Entzogener Bericht bleibt geschützt", "GET", report_root+"/{reportId}/pdf", 404, params=rp)
             page, _ = customer.call("Zweiter Standort bleibt zugänglich", "GET", mine, 200)
             assert page["totalCount"] == 1 and page["data"][0]["locationId"] == ld
         finally:

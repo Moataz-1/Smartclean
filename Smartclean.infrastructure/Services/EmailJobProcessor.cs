@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Smartclean.Application.Interfaces;
+using Smartclean.Application.Interfaces.CleanCheck;
 using Smartclean.Application.Services;
 using Smartclean.Contracts.DTO;
 using Smartclean.Contracts.Sharing;
@@ -22,17 +23,20 @@ namespace Smartclean.infrastructure.Services
         private readonly IConfiguration _configuration;
 
         private readonly IConnectionMultiplexer _redis;
+        private readonly IReportMailSource? _reports;
 
         public EmailJobProcessor(
             UserManager<AppUser> userManager,
             IEmailService emailService,
             IConfiguration configuration,
-            IConnectionMultiplexer redis)
+            IConnectionMultiplexer redis,
+            IReportMailSource? reports = null)
         {
             _userManager = userManager;
             _emailService = emailService;
             _configuration = configuration;
             _redis = redis;
+            _reports = reports;
         }
 
         public async Task<EmailJobResult> ProcessAsync(
@@ -59,6 +63,8 @@ namespace Smartclean.infrastructure.Services
                         await ProcessInvitationAsync(
                             job, cancellationToken),
 
+                    EmailJobType.MonthlyReport => await ProcessMonthlyReportAsync(job, cancellationToken),
+
                     _ => EmailJobResult.PermanentFailure
                 };
             }
@@ -72,6 +78,14 @@ namespace Smartclean.infrastructure.Services
             {
                 return EmailJobResult.RetryableFailure;
             }
+        }
+
+        private async Task<EmailJobResult> ProcessMonthlyReportAsync(EmailJob job, CancellationToken ct)
+        {
+            if (_reports is null) return EmailJobResult.PermanentFailure;
+            var email = await _reports.PrepareAsync(job.Id, GetSender(), ct);
+            if (email is null) return EmailJobResult.Skipped;
+            return await SendAsync(email, ct);
         }
 
         private async Task<EmailJobResult>

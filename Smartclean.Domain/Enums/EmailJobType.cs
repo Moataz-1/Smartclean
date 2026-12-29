@@ -4,6 +4,7 @@
     {
         EmailConfirmation = 0,
         PasswordReset = 1,
-        Invitation = 2
+        Invitation = 2,
+        MonthlyReport = 3
     }
 }

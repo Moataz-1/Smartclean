@@ -249,6 +249,7 @@ public sealed class CleaningWorkflowRepository(AppDbContext db, TimeProvider clo
         plan.ApprovedAtUtc = UtcNow;
         plan.ApprovedByUserId = actor.UserId;
         plan.Revision++;
+        await NotificationFanout.Customers(db,companyId,locationId,$"plan:{plan.Id}:approved","Ein neuer Reinigungsplan wurde genehmigt.",UtcNow,ct);
         await db.SaveChangesAsync(ct);
         return Ok(DescribePlan(plan));
     }, ct);

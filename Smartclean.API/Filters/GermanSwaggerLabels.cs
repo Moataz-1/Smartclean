@@ -22,6 +22,9 @@ public sealed class GermanSwaggerLabels : IOperationFilter, ISchemaFilter
         "Evaluations" => "Standortbewertungen",
         "Complaints" => "Reklamationen",
         "OfficeInspections" => "Büro-Zustandsprüfung",
+        "MonthlyReports" => "Monatsberichte",
+        "MonthlyBonuses" => "Mitarbeiterprämien",
+        "CleanCheckNotifications" => "Benachrichtigungen",
         "PublicReviews" => "Öffentliche Bewertungen",
         "Email" => "E-Mails",
         "Error" => "Fehlermeldungen",
@@ -33,6 +36,11 @@ public sealed class GermanSwaggerLabels : IOperationFilter, ISchemaFilter
     private static readonly IReadOnlyDictionary<string, string> Fields =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
+            ["reportId"] = "Kennung des archivierten Monatsberichts.",
+            ["financeId"] = "Kennung der monatlichen Standort-Finanzdaten.",
+            ["bonusId"] = "Kennung der Prämienberechnung.",
+            ["notificationId"] = "Kennung der eigenen Benachrichtigung.",
+            ["emailEnabled"] = "Monatsberichte zusätzlich per E-Mail erhalten (true) oder nur im Programm (false).",
             ["complaintId"] = "Kennung der Reklamation.",
             ["inspectionId"] = "Kennung der monatlichen Büroprüfung.",
             ["itemId"] = "Kennung des Prüfbereichs.",

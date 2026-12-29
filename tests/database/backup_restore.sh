@@ -174,6 +174,31 @@ for table in CleaningComplaints ComplaintEvents OfficeInspections OfficeInspecti
   test "$(psql_test "$source_db" -c "SELECT count(*) FROM cleancheck.\"$table\"")" = 1
 done
 
+psql_test "$source_db" -c "$(cat <<'SQL'
+INSERT INTO cleancheck."SiteMonthlyReports" ("CompanyId","LocationId","Month","SnapshotJson","Pdf","CreatedAtUtc")
+SELECT "CompanyId","Id",DATE '2027-01-01','{}',convert_to('%PDF-1.4','UTF8'),CURRENT_TIMESTAMP FROM cleancheck."CleaningLocations";
+INSERT INTO cleancheck."ReportEmailPreferences" ("CompanyCustomerId","Enabled")
+SELECT "Id",true FROM cleancheck."CompanyCustomers";
+INSERT INTO public."EmailJobs" ("Id","Type","Status","UserId","Attempts","CreatedAtUtc","NextAttemptAtUtc")
+SELECT '9ff64737-07dd-4b9d-a1bb-446bb17a1eca'::uuid,3,0,"CustomerUserId",0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+FROM cleancheck."CompanyCustomers";
+INSERT INTO cleancheck."ReportEmailDeliveries" ("ReportId","CompanyCustomerId","JobId")
+SELECT r."Id",c."Id",'9ff64737-07dd-4b9d-a1bb-446bb17a1eca'::uuid
+FROM cleancheck."SiteMonthlyReports" r JOIN cleancheck."CompanyCustomers" c ON r."CompanyId"=c."CompanyId";
+INSERT INTO cleancheck."MonthlyBonuses" ("FinanceId","ReportId","MaximumCents","AwardedCents","QualityBasisPoints","ScheduledDays","CompletedDays","CreatedAtUtc","ApprovedAtUtc")
+SELECT f."Id",r."Id",4010,4010,10000,1,1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+FROM cleancheck."ContractLocationMonths" f CROSS JOIN cleancheck."SiteMonthlyReports" r;
+INSERT INTO cleancheck."MonthlyBonusShares" ("BonusId","ParticipantId","AmountCents")
+SELECT b."Id",p."Id",4010 FROM cleancheck."MonthlyBonuses" b CROSS JOIN cleancheck."CleaningExecutionParticipants" p;
+INSERT INTO cleancheck."CleanCheckNotifications" ("RecipientUserId","RecipientRole","CompanyId","LocationId","EventKey","Message","CreatedAtUtc")
+SELECT c."CustomerUserId",'Customer',r."CompanyId",r."LocationId",'backup:monthly','Monatsbericht',CURRENT_TIMESTAMP
+FROM cleancheck."SiteMonthlyReports" r JOIN cleancheck."CompanyCustomers" c ON r."CompanyId"=c."CompanyId";
+SQL
+)"
+for table in SiteMonthlyReports ReportEmailPreferences ReportEmailDeliveries MonthlyBonuses MonthlyBonusShares CleanCheckNotifications; do
+  test "$(psql_test "$source_db" -c "SELECT count(*) FROM cleancheck.\"$table\"")" = 1
+done
+
 echo "PASS: CleanCheck backup test data created."
 archive="$RUNNER_TEMP/smartclean-disposable.dump"
 trap 'rm -f -- "$archive"' EXIT
@@ -202,7 +227,7 @@ fk=$(psql_test "$restore_db" -c "SELECT count(*) FROM pg_constraint WHERE connam
 test "$fk" = 1
 echo "PASS: unique single-role index and restrictive category foreign key survived restore."
 
-for table in Companies CompanyCustomers CleaningLocations CustomerLocationAccess Contracts ContractLocations ContractMonths ContractLocationMonths EmployeeLocationAssignments CleaningPlans CleaningPlanItems CleaningExecutions CleaningExecutionParticipants CleaningExecutionChecks SiteEvaluations CleaningComplaints ComplaintEvents OfficeInspections OfficeInspectionItems OfficeInspectionPhotos; do
+for table in Companies CompanyCustomers CleaningLocations CustomerLocationAccess Contracts ContractLocations ContractMonths ContractLocationMonths EmployeeLocationAssignments CleaningPlans CleaningPlanItems CleaningExecutions CleaningExecutionParticipants CleaningExecutionChecks SiteEvaluations CleaningComplaints ComplaintEvents OfficeInspections OfficeInspectionItems OfficeInspectionPhotos SiteMonthlyReports ReportEmailPreferences ReportEmailDeliveries MonthlyBonuses MonthlyBonusShares CleanCheckNotifications; do
   query="SELECT count(*) || ':' || md5(COALESCE(string_agg(to_jsonb(t)::text, '|' ORDER BY to_jsonb(t)::text), '')) FROM cleancheck.\"$table\" t"
 
   original=$(psql_test "$source_db" -c "$query")
