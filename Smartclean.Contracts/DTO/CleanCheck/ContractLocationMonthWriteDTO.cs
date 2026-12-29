@@ -75,5 +75,16 @@ namespace Smartclean.Contracts.DTO.CleanCheck
 
         public decimal ProfitBeforeBonusAndTaxes =>
             RevenueNet - TotalCosts;
+
+        public decimal MaximumBonus =>
+            decimal.Floor(Math.Max(0m, ProfitBeforeBonusAndTaxes) * 20m) / 100m;
     }
+
+    public sealed record ContractMonthLocationDTO(
+        int ContractLocationId,
+        int LocationId,
+        string LocationName,
+        decimal? SuggestedMonthlyRevenue,
+        ContractLocationMonthDTO? Finance
+    );
 }

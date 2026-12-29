@@ -371,10 +371,12 @@ def run(browser):
         contract_new, _ = admin.call("Aktiven Reinigungsvertrag vorbereiten", "POST", CONTRACTS, 201,
                                      params=ca, body=contract_body)
         cc = dict(ca, contractId=contract_new["id"])
+        finance_links = {}
         for location in (lc, ld):
-            admin.call("Vertragsstandort hinzufügen", "POST", CONTRACTS + "/{contractId}/locations", 201,
+            linked, headers = admin.call("Vertragsstandort hinzufügen", "POST", CONTRACTS + "/{contractId}/locations", 201,
                        params=cc, body={"locationId": location, "agreedMonthlyRevenue": 500.00,
                                         "startDate": previous_month.isoformat()})
+            finance_links[location] = linked["id"] if linked and "id" in linked else created_id(headers)
         admin.call("Reinigungsvertrag aktivieren", "PUT", CONTRACTS + "/{contractId}/status", 200,
                    params=cc, body={"status": 1})
         for worker_id in (employee, second):
@@ -398,6 +400,48 @@ def run(browser):
             outsider.login("http-second@example.invalid")
             worker.login("cc05-employee@example.invalid")
             worker2.login("cc05-second-employee@example.invalid")
+            # Financial month lifecycle via the actual German Swagger UI.
+            months = CONTRACTS + "/{contractId}/months"
+            finance_month_input = {"month": previous_month.isoformat()}
+            customer.call("Finanzdaten sind für Kunden gesperrt", "GET", months, 403, params=cc)
+            worker.call("Finanzdaten sind für Mitarbeiter gesperrt", "GET", months, 403, params=cc)
+            admin.call("Finanzmonat mit fremdem Unternehmen ablehnen", "GET", months, 404, params=dict(cc, companyId=b))
+            admin.call("Finanzmonat darf nicht in der Zukunft liegen", "POST", months, 400, params=cc,
+                       body={"month": (today.replace(day=1) + timedelta(days=32)).replace(day=1).isoformat()})
+            fm, _ = admin.call("Finanzmonat eröffnen", "POST", months, 201, params=cc, body=finance_month_input)
+            assert fm["missingLocationCount"] == 2 and fm["maximumBonus"] == 0
+            mp = dict(cc, contractMonthId=fm["id"])
+            month_detail = months + "/{contractMonthId}"
+            site_finances = month_detail + "/locations"
+            site_finance = site_finances + "/{contractLocationId}"
+            admin.call("Doppelten Finanzmonat ablehnen", "POST", months, 409, params=cc, body=finance_month_input)
+            page, _ = admin.call("Noch fehlende Standortfinanzen anzeigen", "GET", site_finances, 200, params=mp)
+            assert page["totalCount"] == 2 and all(x["finance"] is None for x in page["data"])
+            fa, fb = (dict(mp, contractLocationId=finance_links[location]) for location in (lc, ld))
+            admin.call("Unvollständigen Finanzmonat nicht abschließen", "PUT", month_detail + "/close", 409, params=mp)
+            empty, _ = admin.call("Nicht erfassten Standort anzeigen", "GET", site_finance, 200, params=fa)
+            assert empty["finance"] is None and empty["suggestedMonthlyRevenue"] == 500
+            amounts = {"revenueNet": 1500, "employeeCosts": 400, "employerCosts": 50,
+                       "materialCosts": 20, "transportCosts": 10, "otherAllocatedCosts": 20}
+            first_finance, _ = admin.call("Standortgewinn 1000 Euro erfassen", "PUT", site_finance, 201, params=fa, body=amounts)
+            assert first_finance["profitBeforeBonusAndTaxes"] == 1000 and first_finance["maximumBonus"] == 200
+            again, _ = admin.call("Standortfinanzen ohne doppelten Eintrag aktualisieren", "PUT", site_finance, 200, params=fa, body=amounts)
+            assert again["id"] == first_finance["id"]
+            loss, _ = admin.call("Verluststandort ohne Prämienobergrenze erfassen", "PUT", site_finance, 201, params=fb, body=dict(amounts, revenueNet=100))
+            assert loss["profitBeforeBonusAndTaxes"] == -400 and loss["maximumBonus"] == 0
+            detail_finance, _ = admin.call("Prämienobergrenzen je Standort summieren", "GET", month_detail, 200, params=mp, capture="22-finanzmonat.png")
+            assert detail_finance["profitBeforeBonusAndTaxes"] == 600 and detail_finance["maximumBonus"] == 200 and detail_finance["missingLocationCount"] == 0
+            closed, _ = admin.call("Vollständigen Finanzmonat abschließen", "PUT", month_detail + "/close", 200, params=mp)
+            assert closed["status"] == 1 and closed["closedByUserId"] and closed["closedAtUtc"]
+            admin.call("Abgeschlossene Standortfinanzen bleiben unverändert", "PUT", site_finance, 409, params=fa, body=dict(amounts, revenueNet=0))
+            admin.call("Doppelten Monatsabschluss ablehnen", "PUT", month_detail + "/close", 409, params=mp)
+            page, _ = admin.call("Abgeschlossene Finanzmonate filtern", "GET", months, 200, params=cc, query={"status": 1})
+            assert page["totalCount"] == 1 and page["data"][0]["maximumBonus"] == 200
+            archived, _ = admin.call("Archivierte Standortfinanzen anzeigen", "GET", site_finance, 200, params=fa)
+            assert archived["finance"]["revenueNet"] == 1500 and archived["suggestedMonthlyRevenue"] is None
+            admin.call("Prämie ohne archivierten Bericht ablehnen", "POST",
+                       "/api/cleancheck/companies/{companyId}/finances/{financeId}/bonus", 409,
+                       params=dict(ca, financeId=first_finance["id"]))
             page, _ = customer.call("Kunde sieht zwei eigene Standorte", "GET", mine, 200,
                                     capture="06-eigene-standorte.png")
             assert page["totalCount"] == 2 and {x["locationId"] for x in page["data"]} == {lc, ld}

@@ -150,6 +150,13 @@ namespace Smartclean.infrastructure.Repositories.CleanCheck
                     }
                 }
 
+                // Extending coverage must not change the financial scope of a closed month.
+                if (contract.EndDate is DateOnly previousEnd && previousEnd < DateOnly.MaxValue &&
+                    (dto.EndDate is null || dto.EndDate > previousEnd) &&
+                    await HasClosedMonthsAsync(contractId, previousEnd.AddDays(1),
+                        dto.EndDate ?? DateOnly.MaxValue, cancellationToken))
+                    return Result(ContractOperationStatus.ContractHasFinancialHistory);
+
                 var locations = _context.ContractLocations
                     .Where(x =>
                         x.CompanyId == companyId &&
@@ -289,6 +296,10 @@ namespace Smartclean.infrastructure.Repositories.CleanCheck
                         if (await _context.ContractMonths.AnyAsync(x => x.ContractId == contractId &&
                                 (x.Month > firstMonth || (x.Month == firstMonth &&
                                     (firstAffected.Day == 1 || x.Status == ContractMonthStatus.Closed))), cancellationToken) ||
+                            await _context.ContractLocationMonths.AnyAsync(f => f.ContractId == contractId &&
+                                f.ContractMonth.Month == firstMonth && f.ContractLocation.StartDate > last, cancellationToken) ||
+                            await _context.ContractMonths.AnyAsync(m => m.ContractId == contractId && m.Month == firstMonth &&
+                                !links.Any(l => l.StartDate <= last && (l.EndDate == null || l.EndDate >= firstMonth)), cancellationToken) ||
                             await _context.CleaningExecutions.AnyAsync(e => e.CompanyId == companyId &&
                                 e.WorkDate >= firstAffected && e.WorkDate <= oldEnd &&
                                 links.Any(l => l.LocationId == e.LocationId && l.StartDate <= e.WorkDate &&

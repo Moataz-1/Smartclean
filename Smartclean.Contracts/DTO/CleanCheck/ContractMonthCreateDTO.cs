@@ -29,16 +29,14 @@ namespace Smartclean.Contracts.DTO.CleanCheck
         string? ClosedByUserId,
         int LocationCount,
         decimal RevenueNet,
-        decimal TotalCosts
+        decimal TotalCosts,
+        int RecordedLocationCount,
+        decimal MaximumBonus
     )
     {
         public decimal ProfitBeforeBonusAndTaxes =>
             RevenueNet - TotalCosts;
 
-        public decimal MaximumBonus =>
-            decimal.Round(
-                Math.Max(0m, ProfitBeforeBonusAndTaxes) * 0.20m,
-                2,
-                MidpointRounding.ToZero);
+        public int MissingLocationCount => Math.Max(0, LocationCount - RecordedLocationCount);
     }
 }

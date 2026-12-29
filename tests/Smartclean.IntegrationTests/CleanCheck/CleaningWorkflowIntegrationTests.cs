@@ -711,6 +711,155 @@ public sealed class CleaningWorkflowIntegrationTests(PostgreSqlDatabaseFixture d
         Assert.Equal(pdf,Payload<byte[]>(await repo.ReportAsync(s.Admin,s.Company,report.Id,true,default)));
     });
 
+    private static ContractLocationMonthWriteDTO Amounts(decimal revenue, decimal employeeCosts) =>
+        new() { RevenueNet = revenue, EmployeeCosts = employeeCosts, EmployerCosts = 0,
+            MaterialCosts = 0, TransportCosts = 0, OtherAllocatedCosts = 0 };
+
+    [Fact]
+    public Task FinancialMonth_Lifecycle_IndependentSiteCaps_AndImmutableClose() => WithScenario(async s =>
+    {
+        await using var db = Database.CreateDbContext();
+        var firstLink = await db.ContractLocations.SingleAsync(x => x.LocationId == s.Location);
+        var contractId = firstLink.ContractId;
+        var secondLink = new ContractLocation { CompanyId = s.Company, ContractId = contractId,
+            LocationId = s.SecondLocation, StartDate = Day, AgreedMonthlyRevenue = 100 };
+        db.ContractLocations.Add(secondLink);
+        await db.SaveChangesAsync();
+        var service = new ContractFinanceRepository(db, s.Clock);
+        var january = new ContractMonthCreateDTO { Month = new(2027, 1, 1) };
+        Assert.Equal(403, (await service.CreateAsync(s.Customer, s.Company, contractId, january, default)).StatusCode);
+        Assert.Equal(403, (await service.ListAsync(s.Employee, s.Company, contractId, new(), default)).StatusCode);
+        Assert.Equal(404, (await service.CreateAsync(s.Admin, s.OtherCompany, contractId, january, default)).StatusCode);
+        Assert.Equal(400, (await service.CreateAsync(s.Admin, s.Company, contractId, new() { Month = Day }, default)).StatusCode);
+        Assert.Equal(400, (await service.CreateAsync(s.Admin, s.Company, contractId, new() { Month = new(2027, 2, 1) }, default)).StatusCode);
+        var month = Payload<ContractMonthDTO>(await service.CreateAsync(s.Admin, s.Company, contractId, january, default), 201);
+        var monthId = month.Id;
+        Assert.Equal(2, month.MissingLocationCount);
+        Assert.Equal(0m, month.MaximumBonus);
+        Assert.Equal(409, (await service.CreateAsync(s.Admin, s.Company, contractId, january, default)).StatusCode);
+        Assert.Equal(404, (await service.DetailAsync(s.Admin, s.OtherCompany, contractId, monthId, default)).StatusCode);
+        var sites = Json(await service.ListLocationsAsync(s.Admin, s.Company, contractId, monthId, new(), default));
+        Assert.Equal(2, sites.GetProperty("totalCount").GetInt32());
+        Assert.All(sites.GetProperty("data").EnumerateArray(), x => Assert.Equal(JsonValueKind.Null, x.GetProperty("finance").ValueKind));
+        var empty = Payload<ContractMonthLocationDTO>(await service.GetLocationAsync(s.Admin, s.Company, contractId, monthId, firstLink.Id, default));
+        Assert.Null(empty.Finance);
+        Assert.Equal(500m, empty.SuggestedMonthlyRevenue);
+        Assert.Equal(400, (await service.SaveLocationAsync(s.Admin, s.Company, contractId, monthId, firstLink.Id, new(), default)).StatusCode);
+        Assert.Equal(400, (await service.SaveLocationAsync(s.Admin, s.Company, contractId, monthId, firstLink.Id, Amounts(1.001m, 0), default)).StatusCode);
+        Assert.Equal(400, (await service.SaveLocationAsync(s.Admin, s.Company, contractId, monthId, firstLink.Id, Amounts(10, -1), default)).StatusCode);
+        Assert.Equal(404, (await service.SaveLocationAsync(s.Admin, s.Company, contractId, monthId, int.MaxValue, Amounts(10, 0), default)).StatusCode);
+        var finance = Payload<ContractLocationMonthDTO>(await service.SaveLocationAsync(s.Admin, s.Company, contractId, monthId, firstLink.Id, Amounts(1500, 500), default), 201);
+        Assert.Equal(1000m, finance.ProfitBeforeBonusAndTaxes);
+        Assert.Equal(200m, finance.MaximumBonus);
+        var updated = Payload<ContractLocationMonthDTO>(await service.SaveLocationAsync(s.Admin, s.Company, contractId, monthId, firstLink.Id, Amounts(1500.03m, 500), default));
+        Assert.Equal(finance.Id, updated.Id);
+        Assert.Equal(200m, updated.MaximumBonus); // floor fractional cents, not nearest cent
+        Assert.Equal(409, (await service.CloseAsync(s.Admin, s.Company, contractId, monthId, default)).StatusCode);
+        s.Clock.Now = new(2027, 2, 1, 0, 0, 0, TimeSpan.Zero);
+        Assert.Equal(409, (await service.CloseAsync(s.Admin, s.Company, contractId, monthId, default)).StatusCode);
+        var loss = Payload<ContractLocationMonthDTO>(await service.SaveLocationAsync(s.Admin, s.Company, contractId, monthId, secondLink.Id, Amounts(100, 500), default), 201);
+        Assert.Equal(-400m, loss.ProfitBeforeBonusAndTaxes);
+        Assert.Equal(0m, loss.MaximumBonus);
+        month = Payload<ContractMonthDTO>(await service.DetailAsync(s.Admin, s.Company, contractId, monthId, default));
+        Assert.Equal(600.03m, month.ProfitBeforeBonusAndTaxes);
+        Assert.Equal(200m, month.MaximumBonus);
+        Assert.Equal(2, month.RecordedLocationCount);
+        Assert.Equal(0, month.MissingLocationCount);
+        month = Payload<ContractMonthDTO>(await service.CloseAsync(s.Admin, s.Company, contractId, monthId, default));
+        Assert.Equal(ContractMonthStatus.Closed, month.Status);
+        Assert.Equal(s.Admin.UserId, month.ClosedByUserId);
+        Assert.Equal(s.Clock.Now.UtcDateTime, month.ClosedAtUtc);
+        Assert.Equal(409, (await service.CloseAsync(s.Admin, s.Company, contractId, monthId, default)).StatusCode);
+        Assert.Equal(409, (await service.SaveLocationAsync(s.Admin, s.Company, contractId, monthId, firstLink.Id, Amounts(0, 0), default)).StatusCode);
+        var archived = Payload<ContractMonthLocationDTO>(await service.GetLocationAsync(s.Admin, s.Company, contractId, monthId, firstLink.Id, default));
+        Assert.Null(archived.SuggestedMonthlyRevenue);
+        Assert.Equal(1500.03m, archived.Finance!.RevenueNet);
+        var closedList = Json(await service.ListAsync(s.Admin, s.Company, contractId, new() { Status = ContractMonthStatus.Closed }, default));
+        Assert.Equal(1, closedList.GetProperty("totalCount").GetInt32());
+        Assert.Equal(200m, closedList.GetProperty("data")[0].GetProperty("maximumBonus").GetDecimal());
+    });
+
+    [Fact]
+    public Task FinancialMonth_ActualContractEndAndCoverage() => WithScenario(async s =>
+    {
+        await using var db = Database.CreateDbContext();
+        var firstLink = await db.ContractLocations.SingleAsync(x => x.LocationId == s.Location);
+        var contract = await db.Contracts.AsTracking().SingleAsync(x => x.Id == firstLink.ContractId);
+        var later = new ContractLocation { CompanyId = s.Company, ContractId = contract.Id, LocationId = s.SecondLocation,
+            StartDate = Day.AddDays(10), AgreedMonthlyRevenue = 500 };
+        db.ContractLocations.Add(later);
+        contract.Status = ContractStatus.Terminated;
+        contract.ActualEndDate = Day.AddDays(1);
+        await db.SaveChangesAsync();
+        s.Clock.Now = new(2027, 3, 1, 0, 0, 0, TimeSpan.Zero);
+        var service = new ContractFinanceRepository(db, s.Clock);
+        Assert.Equal(409, (await service.CreateAsync(s.Admin, s.Company, contract.Id, new() { Month = new(2027, 2, 1) }, default)).StatusCode);
+        var month = Payload<ContractMonthDTO>(await service.CreateAsync(s.Admin, s.Company, contract.Id, new() { Month = new(2027, 1, 1) }, default), 201);
+        Assert.Equal(1, month.LocationCount);
+        Assert.Equal(409, (await service.SaveLocationAsync(s.Admin, s.Company, contract.Id, month.Id, later.Id, Amounts(10, 0), default)).StatusCode);
+        Assert.Equal(404, (await service.GetLocationAsync(s.Admin, s.Company, contract.Id, month.Id, later.Id, default)).StatusCode);
+        Payload<ContractLocationMonthDTO>(await service.SaveLocationAsync(s.Admin, s.Company, contract.Id, month.Id, firstLink.Id, Amounts(0, 0), default), 201);
+        Assert.Equal(ContractMonthStatus.Closed, Payload<ContractMonthDTO>(await service.CloseAsync(s.Admin, s.Company, contract.Id, month.Id, default)).Status);
+    });
+
+    [Fact]
+    public Task FinancialMonth_ConcurrentCreationAndClose_OnlyOneSucceeds() => WithScenario(async s =>
+    {
+        await using var db = Database.CreateDbContext();
+        var link = await db.ContractLocations.SingleAsync(x => x.LocationId == s.Location);
+        var service = new ContractFinanceRepository(db, s.Clock);
+        async Task<WorkflowResult> Create()
+        {
+            await using var context = Database.CreateDbContext();
+            return await new ContractFinanceRepository(context, s.Clock).CreateAsync(s.Admin, s.Company, link.ContractId,
+                new() { Month = new(2027, 1, 1) }, default);
+        }
+        var results = await Task.WhenAll(Create(), Create());
+        var month = Payload<ContractMonthDTO>(Assert.Single(results, x => x.StatusCode == 201), 201);
+        Assert.Single(results, x => x.StatusCode == 409);
+        Payload<ContractLocationMonthDTO>(await service.SaveLocationAsync(s.Admin, s.Company, link.ContractId, month.Id, link.Id, Amounts(10, 0), default), 201);
+        s.Clock.Now = new(2027, 2, 1, 0, 0, 0, TimeSpan.Zero);
+        async Task<WorkflowResult> Close()
+        {
+            await using var context = Database.CreateDbContext();
+            return await new ContractFinanceRepository(context, s.Clock).CloseAsync(s.Admin, s.Company, link.ContractId, month.Id, default);
+        }
+        var closes = await Task.WhenAll(Close(), Close());
+        Assert.Single(closes, x => x.StatusCode == 200);
+        Assert.Single(closes, x => x.StatusCode == 409);
+        Assert.Equal(1, await db.ContractMonths.CountAsync(x => x.ContractId == link.ContractId));
+        Assert.Equal(1, await db.ContractLocationMonths.CountAsync(x => x.ContractMonthId == month.Id));
+    });
+
+    [Fact]
+    public Task FinancialMonth_QueryCountConstantAcrossPageSizes() => WithScenario(async s =>
+    {
+        var counter = new QueryCounter();
+        await using var db = Database.CreateDbContext(counter);
+        var link = await db.ContractLocations.SingleAsync(x => x.LocationId == s.Location);
+        db.ContractLocations.Add(new ContractLocation { CompanyId = s.Company, ContractId = link.ContractId,
+            LocationId = s.SecondLocation, StartDate = Day, AgreedMonthlyRevenue = 500 });
+        await db.SaveChangesAsync();
+        s.Clock.Now = new(2027, 3, 1, 0, 0, 0, TimeSpan.Zero);
+        var service = new ContractFinanceRepository(db, s.Clock);
+        var month = Payload<ContractMonthDTO>(await service.CreateAsync(s.Admin, s.Company, link.ContractId, new() { Month = new(2027, 1, 1) }, default), 201);
+        Payload<ContractMonthDTO>(await service.CreateAsync(s.Admin, s.Company, link.ContractId, new() { Month = new(2027, 2, 1) }, default), 201);
+        counter.Count = 0;
+        Assert.Equal(200, (await service.ListAsync(s.Admin, s.Company, link.ContractId, new() { PageSize = 1 }, default)).StatusCode);
+        var small = counter.Count;
+        counter.Count = 0;
+        Assert.Equal(200, (await service.ListAsync(s.Admin, s.Company, link.ContractId, new() { PageSize = 50 }, default)).StatusCode);
+        Assert.Equal(small, counter.Count);
+        Assert.InRange(small, 1, 4);
+        counter.Count = 0;
+        Assert.Equal(200, (await service.ListLocationsAsync(s.Admin, s.Company, link.ContractId, month.Id, new() { PageSize = 1 }, default)).StatusCode);
+        small = counter.Count;
+        counter.Count = 0;
+        Assert.Equal(200, (await service.ListLocationsAsync(s.Admin, s.Company, link.ContractId, month.Id, new() { PageSize = 50 }, default)).StatusCode);
+        Assert.Equal(small, counter.Count);
+        Assert.InRange(small, 1, 4);
+    });
+
     [Fact]
     public Task MonthlyBonus_TwoWorkers_Replacement_ApprovedOnly_ExactCents() => WithScenario(async s =>
     {
@@ -739,15 +888,13 @@ public sealed class CleaningWorkflowIntegrationTests(PostgreSqlDatabaseFixture d
         var evaluation=Monthly(false);
         evaluation.Stars=5;evaluation.CleanlinessStars=5;evaluation.ThoroughnessStars=5;evaluation.ChecklistStars=5;
         Assert.Equal(201,(await evaluations.SubmitAsync(s.Customer,s.Company,s.Location,evaluation,default)).StatusCode);
-        var month=new ContractMonth{ContractId=link.ContractId,Month=new(2027,1,1)};
-        db.ContractMonths.Add(month);
-        await db.SaveChangesAsync();
-        var finance=new ContractLocationMonth{ContractId=link.ContractId,ContractMonthId=month.Id,ContractLocationId=link.Id,RevenueNet=750,EmployeeCosts=250};
-        db.ContractLocationMonths.Add(finance);
-        await db.SaveChangesAsync();
+        var financeWorkflow = new ContractFinanceRepository(db, s.Clock);
+        var month = Payload<ContractMonthDTO>(await financeWorkflow.CreateAsync(s.Admin, s.Company, link.ContractId,
+            new() { Month = new(2027, 1, 1) }, default), 201);
+        var finance = Payload<ContractLocationMonthDTO>(await financeWorkflow.SaveLocationAsync(s.Admin, s.Company, link.ContractId,
+            month.Id, link.Id, Amounts(750, 250), default), 201);
         Assert.Equal(409,(await repo.CreateBonusAsync(s.Admin,s.Company,finance.Id,default)).StatusCode);
-        month.Status=ContractMonthStatus.Closed;month.ClosedAtUtc=s.Clock.Now.UtcDateTime;month.ClosedByUserId=s.Admin.UserId;
-        await db.SaveChangesAsync();
+        Payload<ContractMonthDTO>(await financeWorkflow.CloseAsync(s.Admin, s.Company, link.ContractId, month.Id, default));
         Assert.Equal(409,(await repo.CreateBonusAsync(s.Admin,s.Company,finance.Id,default)).StatusCode);
         Assert.Equal(201,(await repo.CreateReportAsync(s.Admin,s.Company,s.Location,new(){Month=month.Month},default)).StatusCode);
         var bonus=Payload<BonusDetailDTO>(await repo.CreateBonusAsync(s.Admin,s.Company,finance.Id,default),201);
