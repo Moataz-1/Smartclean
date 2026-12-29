@@ -39,4 +39,10 @@ namespace Smartclean.Contracts.DTO.CleanCheck
 
         public int MissingLocationCount => Math.Max(0, LocationCount - RecordedLocationCount);
     }
+    public sealed record ContractFinancePageDTO<T>(
+        int PageNumber,
+        int PageSize,
+        int TotalCount,
+        IReadOnlyList<T> Data
+    );
 }

@@ -30,7 +30,7 @@ public sealed class ContractFinanceRepository(AppDbContext db, TimeProvider cloc
     private static WorkflowResult Conflict(string message = "Gleichzeitige Änderung erkannt") => Fail(409, message);
     private static bool ValidPage(int page, int size) => page is >= 1 and <= 10000 && size is >= 1 and <= 50;
     private static object Page<T>(int page, int size, int total, List<T> rows) =>
-        new { pageNumber = page, pageSize = size, totalCount = total, data = rows };
+        new ContractFinancePageDTO<T>(page, size, total, rows);
 
     private Task<bool> IsAdministrator(CleanCheckActor actor, CancellationToken ct)
     {

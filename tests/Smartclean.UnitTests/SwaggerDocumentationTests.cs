@@ -54,7 +54,7 @@ public sealed class SwaggerDocumentationTests
             var allowedTags = new[]
             {
                 "Benutzerkonto", "Warenkorb", "Produktkategorien",
-                "Reinigungsstandorte", "Unternehmen", "Verträge",
+                "Reinigungsstandorte", "Unternehmen", "Verträge", "Vertragsfinanzen",
                 "E-Mails", "Fehlermeldungen", "Produkte", "Benutzerverwaltung", "Mitarbeiterzuordnungen", "Standortzugriff", "Reinigungspläne", "Reinigungsdurchführung", "Standortbewertungen", "Öffentliche Bewertungen", "Reklamationen", "Büro-Zustandsprüfung", "Monatsberichte", "Mitarbeiterprämien", "Benachrichtigungen", "CleanCheck-Übersicht", "Unternehmensverlauf"
             };
             var tag = Assert.Single(item.Operation.Tags);
@@ -88,6 +88,10 @@ public sealed class SwaggerDocumentationTests
                 parameter.Description == "Numerische Kennung des Unternehmens.");
         Assert.Equal("Erfolgreich verarbeitet",
             contractsPath.Operations[OperationType.Get].Responses["200"].Description);
+
+        var finances = document.Paths["/api/companies/{companyId}/contracts/{contractId}/months"];
+        Assert.Equal("Vertragsfinanzen", Assert.Single(finances.Operations[OperationType.Get].Tags).Name);
+        Assert.Contains("Prämienobergrenzen", finances.Operations[OperationType.Get].Description);
 
         var assignments = document.Paths["/api/companies/{companyId}/locations/{locationId}/employee-assignments"];
         Assert.Equal("Mitarbeiterzuordnungen", Assert.Single(assignments.Operations[OperationType.Post].Tags).Name);

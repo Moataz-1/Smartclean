@@ -50,9 +50,13 @@ class Swagger:
         op.get_by_role("button", name="Try it out", exact=True).click()
 
         def fill_param(name, value):
-            field = op.locator(f'tr[data-param-name="{name}" i] input')
+            row = op.locator(f'tr[data-param-name="{name}" i]')
+            field = row.locator("input, select")
             expect(field).to_have_count(1)
-            field.fill(str(value))
+            if field.evaluate("(element) => element.tagName") == "SELECT":
+                field.select_option(str(value))
+            else:
+                field.fill(str(value))
 
         for name, value in {**params, **query}.items():
             fill_param(name, value)
