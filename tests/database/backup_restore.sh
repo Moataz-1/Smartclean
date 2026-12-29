@@ -199,6 +199,19 @@ for table in SiteMonthlyReports ReportEmailPreferences ReportEmailDeliveries Mon
   test "$(psql_test "$source_db" -c "SELECT count(*) FROM cleancheck.\"$table\"")" = 1
 done
 
+# Preserve actual end and the administrator's recorded excuse, without a fake signature or bonus share.
+psql_test "$source_db" -c "$(cat <<'SQL'
+UPDATE cleancheck."Contracts" SET "Status"=3, "ActualEndDate"=DATE '2027-01-31'
+WHERE "ContractNumber"='BACKUP-CC04';
+INSERT INTO cleancheck."CleaningExecutionParticipants"
+  ("ExecutionId","JoinedAtUtc","ExcusedAtUtc","ExcusedByUserId","ExcuseReason")
+SELECT e."Id",CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,u."Id",'Backup: fehlende Bestätigung'
+FROM cleancheck."CleaningExecutions" e CROSS JOIN public."AspNetUsers" u
+WHERE u."Email"='performance@example.invalid';
+SQL
+)"
+test "$(psql_test "$source_db" -c 'SELECT count(*) FROM cleancheck."CleaningExecutionParticipants" WHERE "ExcusedAtUtc" IS NOT NULL AND "SignedAtUtc" IS NULL')" = 1
+
 echo "PASS: CleanCheck backup test data created."
 archive="$RUNNER_TEMP/smartclean-disposable.dump"
 trap 'rm -f -- "$archive"' EXIT
@@ -334,7 +347,7 @@ SELECT count(*) FROM pg_constraint WHERE contype = 'f' AND conrelid IN (
     'cleancheck."CleaningExecutionChecks"'::regclass)
 SQL
 )")
-test "$workflow_fk_count" = 10
+test "$workflow_fk_count" = 11
 workflow_unique_count=$(psql_test "$restore_db" -c "
 SELECT count(*) FROM pg_indexes WHERE schemaname = 'cleancheck' AND indexdef LIKE 'CREATE UNIQUE INDEX%'
 AND indexname IN ('IX_CleaningPlans_Location_Version','IX_CleaningPlans_OneDraft',
@@ -365,3 +378,10 @@ AND indexdef LIKE 'CREATE UNIQUE INDEX%';
 ")
 test "$monthly_indexes" = 7
 echo "PASS: monthly reporting, bonus and notification unique indexes survived restore."
+
+# Verify the new audit and contract-end data survived the restore and that the FK/check constraints exist.
+test "$(psql_test "$restore_db" -c 'SELECT count(*) FROM cleancheck."Contracts" WHERE "Status"=3 AND "ActualEndDate" IS NOT NULL')" = 1
+test "$(psql_test "$restore_db" -c 'SELECT count(*) FROM cleancheck."CleaningExecutionParticipants" WHERE "ExcusedAtUtc" IS NOT NULL AND "ExcusedByUserId" IS NOT NULL AND "ExcuseReason" IS NOT NULL AND "SignedAtUtc" IS NULL')" = 1
+test "$(psql_test "$restore_db" -c "SELECT count(*) FROM pg_constraint WHERE conname='CK_CleaningParticipants_Excuse' AND contype='c'")" = 1
+test "$(psql_test "$restore_db" -c "SELECT count(*) FROM pg_constraint WHERE conname='FK_CleaningParticipants_ExcusedBy' AND contype='f' AND confdeltype='n'")" = 1
+echo "PASS: actual contract-end date and administrative excuse audit survived restore."

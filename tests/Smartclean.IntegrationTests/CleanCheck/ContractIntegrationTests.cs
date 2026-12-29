@@ -171,6 +171,26 @@ public sealed class ContractIntegrationTests(PostgreSqlDatabaseFixture database)
     });
 
     [Fact]
+    public Task ConcurrentActivation_OnlyOneOverlappingContractCanBecomeEffective() => WithCompanies(async (a, _, la, _) =>
+    {
+        await using var db = Database.CreateDbContext();
+        var setup = new ContractRepository(db);
+        var first = Created(await setup.CreateAsync(a, Write(Number())));
+        var second = Created(await setup.CreateAsync(a, Write(Number())));
+        Created(await setup.AddLocationAsync(a, first, Link(la)));
+        Created(await setup.AddLocationAsync(a, second, Link(la)));
+        async Task<ContractOperationStatus> Activate(int id)
+        {
+            await using var connection = Database.CreateDbContext();
+            return (await new ContractRepository(connection).SetStatusAsync(a, id, ContractStatus.Active)).Status;
+        }
+        var results = await Task.WhenAll(Activate(first), Activate(second));
+        Assert.Single(results, x => x == ContractOperationStatus.Success);
+        Assert.Single(results, x => x is ContractOperationStatus.ConcurrencyConflict or ContractOperationStatus.LocationContractOverlap);
+        Assert.Equal(1, await db.Contracts.CountAsync(x => x.CompanyId == a && x.Status == ContractStatus.Active));
+    });
+
+    [Fact]
     public Task Termination_ActualDateAndNeverActivatedCancellation() => WithCompanies(async (a, _, la, _) =>
     {
         await using var db = Database.CreateDbContext();

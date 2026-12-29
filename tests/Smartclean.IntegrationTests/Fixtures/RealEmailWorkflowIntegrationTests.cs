@@ -567,4 +567,3 @@ public sealed class RealEmailWorkflowIntegrationTests : PostgreSqlIntegrationTes
         }
     }
 }
-
