@@ -685,12 +685,102 @@ public sealed class CleaningWorkflowIntegrationTests(PostgreSqlDatabaseFixture d
         Assert.Equal(403,(await repo.BonusAsync(s.Customer,s.Company,bonus.Id,default)).StatusCode);
         Assert.Equal(404,(await repo.BonusAsync(s.Admin,s.OtherCompany,bonus.Id,default)).StatusCode);
         Assert.Equal(409,(await repo.CreateBonusAsync(s.Admin,s.Company,finance.Id,default)).StatusCode);
-        Assert.Equal(200,(await repo.ApproveBonusAsync(s.Admin,s.Company,bonus.Id,default)).StatusCode);
+        async Task<WorkflowResult> Approve()
+        {
+            await using var context=Database.CreateDbContext();
+            var service=new MonthlyOperationsRepository(context,s.Clock,new EvaluationWorkflowRepository(context,s.Clock));
+            return await service.ApproveBonusAsync(s.Admin,s.Company,bonus.Id,default);
+        }
+        var approvals=await Task.WhenAll(Approve(),Approve());
+        Assert.Single(approvals,x=>x.StatusCode==200);
+        Assert.Single(approvals,x=>x.StatusCode==409);
+        db.ChangeTracker.Clear();
         Assert.Equal(409,(await repo.ApproveBonusAsync(s.Admin,s.Company,bonus.Id,default)).StatusCode);
         var own=Json(await repo.MyBonusesAsync(s.Employee,new(),default)).GetProperty("data")[0];
         Assert.Equal(2500L,own.GetProperty("amountCents").GetInt64());
         Assert.False(own.TryGetProperty("maximumCents",out _));
         Assert.Equal(1,Json(await repo.NotificationsAsync(s.Employee,new(),default)).GetProperty("totalCount").GetInt32());
         Assert.Equal(1,Json(await repo.NotificationsAsync(s.Second,new(),default)).GetProperty("totalCount").GetInt32());
+        var dashboard=new CleanCheckDashboardRepository(db,s.Clock);
+        var financeSummary=Json(await dashboard.DashboardAsync(s.Admin,new(){CompanyId=s.Company},default)).GetProperty("finance");
+        Assert.Equal(750m,financeSummary.GetProperty("revenueNet").GetDecimal());
+        Assert.Equal(250m,financeSummary.GetProperty("costs").GetDecimal());
+        Assert.Equal(500m,financeSummary.GetProperty("profitBeforeTaxAndBonus").GetDecimal());
+        var events=Json(await dashboard.HistoryAsync(s.Admin,s.Company,new(){FromDate=Day,ToDate=new(2027,2,1)},default)).GetProperty("data");
+        Assert.Contains(events.EnumerateArray(),x=>x.GetProperty("type").GetString()=="Prämie genehmigt");
+        Assert.Contains(events.EnumerateArray(),x=>x.GetProperty("type").GetString()=="Finanzmonat geschlossen");
+        Assert.Contains(events.EnumerateArray(),x=>x.GetProperty("type").GetString()=="Monatsbericht archiviert");
+    });
+
+    [Fact]
+    public Task Dashboard_ResourceScopeAndCurrentRole_RevocationImmediate() => WithScenario(async s =>
+    {
+        await using var db=Database.CreateDbContext();
+        var repo=new CleanCheckDashboardRepository(db,s.Clock);
+        var customer=Json(await repo.DashboardAsync(s.Customer,new(),default));
+        Assert.Equal(2,customer.GetProperty("totalCount").GetInt32());
+        Assert.False(customer.TryGetProperty("finance",out _));
+        Assert.DoesNotContain(customer.GetProperty("data").EnumerateArray(),x=>x.GetProperty("locationId").GetInt32()==s.ForeignLocation);
+        Assert.Equal(404,(await repo.DashboardAsync(s.Customer,new(){CompanyId=s.OtherCompany},default)).StatusCode);
+        var worker=Json(await repo.DashboardAsync(s.Employee,new(),default));
+        Assert.Equal(1,worker.GetProperty("totalCount").GetInt32());
+        Assert.False(worker.TryGetProperty("finance",out _));
+        Assert.Equal(s.Location,worker.GetProperty("data")[0].GetProperty("locationId").GetInt32());
+        var admin=Json(await repo.DashboardAsync(s.Admin,new(){CompanyId=s.Company},default));
+        Assert.Equal(2,admin.GetProperty("totalCount").GetInt32());
+        Assert.Equal(2,admin.GetProperty("activeEmployees").GetInt32());
+        Assert.Equal(1,admin.GetProperty("activeContracts").GetInt32());
+        Assert.True(admin.TryGetProperty("finance",out _));
+        Assert.Equal(400,(await repo.DashboardAsync(s.Admin,new(){PageSize=51},default)).StatusCode);
+        await db.CustomerLocationAccesses.Where(x=>x.LocationId==s.Location).ExecuteDeleteAsync();
+        Assert.Equal(1,Json(await repo.DashboardAsync(s.Customer,new(),default)).GetProperty("totalCount").GetInt32());
+        Assert.Equal(403,(await repo.DashboardAsync(new(s.Customer.UserId,AppRoles.Admin),new(),default)).StatusCode);
+    });
+
+    [Fact]
+    public Task Dashboard_ConstantSqlQueriesAcrossPages() => WithScenario(async s =>
+    {
+        var counter=new QueryCounter();
+        await using var db=Database.CreateDbContext(counter);
+        var repo=new CleanCheckDashboardRepository(db,s.Clock);
+        Assert.Equal(200,(await repo.DashboardAsync(s.Customer,new(){PageSize=1},default)).StatusCode);
+        var small=counter.Count;
+        counter.Count=0;
+        Assert.Equal(200,(await repo.DashboardAsync(s.Customer,new(){PageSize=50},default)).StatusCode);
+        Assert.Equal(small,counter.Count);
+        Assert.InRange(small,1,7);
+    });
+
+    [Fact]
+    public Task AuditHistory_ImmutableWorkflowEvents_AdminOnly_StablePagination() => WithScenario(async s =>
+    {
+        await using var db=Database.CreateDbContext();
+        var workflow=new CleaningWorkflowRepository(db,s.Clock);
+        var dashboard=new CleanCheckDashboardRepository(db,s.Clock);
+        await Approved(workflow,s);
+        var run=Payload<DailyCleaningDTO>(await workflow.StartAsync(s.Employee,s.Company,s.Location,default),201);
+        foreach(var item in run.Items)
+            Payload<DailyCleaningDTO>(await workflow.CheckAsync(s.Employee,s.Company,s.Location,run.ExecutionId!.Value,item.CheckId!.Value,new(){IsDone=true},default));
+        Payload<DailyCleaningDTO>(await workflow.SignAsync(s.Employee,s.Company,s.Location,run.ExecutionId!.Value,new(){Confirmed=true},default));
+        Assert.Equal(403,(await dashboard.HistoryAsync(s.Customer,s.Company,new(),default)).StatusCode);
+        Assert.Equal(403,(await dashboard.HistoryAsync(s.Employee,s.Company,new(),default)).StatusCode);
+        Assert.Equal(404,(await dashboard.HistoryAsync(s.Admin,s.Company,new(){LocationId=s.ForeignLocation},default)).StatusCode);
+        Assert.Equal(400,(await dashboard.HistoryAsync(s.Admin,s.Company,new(){FromDate=Day.AddYears(-2),ToDate=Day},default)).StatusCode);
+        var result=await dashboard.HistoryAsync(s.Admin,s.Company,new(){LocationId=s.Location,FromDate=Day,ToDate=Day},default);
+        Assert.Equal(200,result.StatusCode);
+        var data=Json(result);
+        var types=data.GetProperty("data").EnumerateArray().Select(x=>x.GetProperty("type").GetString()).ToArray();
+        Assert.Equal(5,types.Length);
+        Assert.Contains("Reinigungsplan erstellt",types);
+        Assert.Contains("Reinigungsplan genehmigt",types);
+        Assert.Contains("Reinigung begonnen",types);
+        Assert.Contains("Reinigung bestätigt",types);
+        Assert.Contains("Reinigung abgeschlossen",types);
+        var page1=Json(await dashboard.HistoryAsync(s.Admin,s.Company,new(){PageSize=2},default));
+        var page2=Json(await dashboard.HistoryAsync(s.Admin,s.Company,new(){PageSize=2,PageNumber=2},default));
+        Assert.Equal(5,page1.GetProperty("totalCount").GetInt32());
+        Assert.NotEqual(page1.GetProperty("data")[0].GetRawText(),page2.GetProperty("data")[0].GetRawText());
+        var other=Json(await dashboard.HistoryAsync(s.Admin,s.OtherCompany,new(),default));
+        Assert.Equal(0,other.GetProperty("totalCount").GetInt32());
     });
 }

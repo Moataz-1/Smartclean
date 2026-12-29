@@ -598,10 +598,31 @@ def run(browser):
             outsider.call("Fremde Nachricht kann nicht gelesen werden", "PUT", notifications+"/{notificationId}/read", 404, params={"notificationId":note_id})
             read, _ = customer.call("Eigene Meldung als gelesen markieren", "PUT", notifications+"/{notificationId}/read", 200, params={"notificationId":note_id})
             assert read["readAtUtc"]
+            # CC-18–19: role-specific dashboard and persisted business history.
+            dashboard = "/api/cleancheck/me/dashboard"
+            history_path = "/api/cleancheck/companies/{companyId}/audit-history"
+            summary, _ = admin.call("Administratorübersicht mit Finanzzusammenfassung", "GET", dashboard, 200,
+                                    query={"companyId": ca["companyId"]}, capture="18-admin-uebersicht.png")
+            assert "finance" in summary and summary["activeContracts"] >= 1
+            summary, _ = customer.call("Kundenübersicht mit genau zwei Standorten", "GET", dashboard, 200, capture="19-kunden-uebersicht.png")
+            assert summary["totalCount"] == 2 and "finance" not in summary
+            assert {x["locationId"] for x in summary["data"]} == {lc, ld}
+            summary, _ = worker.call("Mitarbeiterübersicht ohne Finanzen", "GET", dashboard, 200, capture="20-mitarbeiter-uebersicht.png")
+            assert "finance" not in summary and lc in {x["locationId"] for x in summary["data"]}
+            outsider.call("Fremde Unternehmensübersicht bleibt verborgen", "GET", dashboard, 404, query={"companyId": ca["companyId"]})
+            customer.call("Kunde darf Unternehmenshistorie nicht lesen", "GET", history_path, 403, params=ca)
+            worker.call("Mitarbeiter darf Unternehmenshistorie nicht lesen", "GET", history_path, 403, params=ca)
+            history, _ = admin.call("Dokumentierter Standortverlauf mit Filter", "GET", history_path, 200,
+                                    params=ca, query={"locationId": lc, "pageSize": 50}, capture="21-unternehmensverlauf.png")
+            history_types = {x["type"] for x in history["data"]}
+            assert {"Reinigungsplan genehmigt", "Reinigung abgeschlossen", "Bewertung abgegeben", "Reklamationsereignis", "Büro-Zustandsprüfung", "Monatsbericht archiviert"} <= history_types
+            assert all(x["locationId"] == lc for x in history["data"])
             admin.call("Standortzugriff entziehen", "DELETE", LOCATIONS + "/{locationId}/customers/{companyCustomerId}",
                        200, params=dict(pc, companyCustomerId=member))
             customer.call("Entzogener Zugriff wirkt sofort", "GET", daily, 404, params=pc)
             customer.call("Entzogener Bericht bleibt geschützt", "GET", report_root+"/{reportId}/pdf", 404, params=rp)
+            summary, _ = customer.call("Übersicht entfernt entzogenen Standort sofort", "GET", dashboard, 200)
+            assert summary["totalCount"] == 1 and summary["data"][0]["locationId"] == ld
             page, _ = customer.call("Zweiter Standort bleibt zugänglich", "GET", mine, 200)
             assert page["totalCount"] == 1 and page["data"][0]["locationId"] == ld
         finally:

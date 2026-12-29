@@ -353,3 +353,15 @@ echo "PASS: evaluation constraints and unique index survived restore."
 quality_indexes=$(psql_test "$restore_db" -c "SELECT count(*) FROM pg_indexes WHERE schemaname = 'cleancheck' AND indexdef LIKE 'CREATE UNIQUE INDEX%' AND indexname IN ('IX_ComplaintEvents_Revision','IX_OfficeInspections_Site_Month','IX_OfficeInspectionItems_Inspection_Area','IX_OfficeInspectionPhotos_Item')")
 test "$quality_indexes" = 4
 echo "PASS: complaint history and monthly office inspection unique indexes survived restore."
+
+monthly_indexes=$(psql_test "$restore_db" -c "
+SELECT count(*) FROM pg_indexes WHERE schemaname='cleancheck'
+AND indexname IN (
+'IX_SiteMonthlyReports_Site_Month','IX_ReportEmailPreferences_Customer',
+'IX_ReportEmailDeliveries_Report_Customer','IX_ReportEmailDeliveries_Job',
+'IX_MonthlyBonuses_Finance','IX_MonthlyBonusShares_Bonus_Participant',
+'IX_CleanCheckNotifications_Recipient_Event')
+AND indexdef LIKE 'CREATE UNIQUE INDEX%';
+")
+test "$monthly_indexes" = 7
+echo "PASS: monthly reporting, bonus and notification unique indexes survived restore."

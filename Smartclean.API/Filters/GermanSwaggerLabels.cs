@@ -22,6 +22,8 @@ public sealed class GermanSwaggerLabels : IOperationFilter, ISchemaFilter
         "Evaluations" => "Standortbewertungen",
         "Complaints" => "Reklamationen",
         "OfficeInspections" => "Büro-Zustandsprüfung",
+        "CleanCheckDashboard" => "CleanCheck-Übersicht",
+        "CleanCheckAudit" => "Unternehmensverlauf",
         "MonthlyReports" => "Monatsberichte",
         "MonthlyBonuses" => "Mitarbeiterprämien",
         "CleanCheckNotifications" => "Benachrichtigungen",
@@ -36,6 +38,8 @@ public sealed class GermanSwaggerLabels : IOperationFilter, ISchemaFilter
     private static readonly IReadOnlyDictionary<string, string> Fields =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
+            ["fromDate"] = "Erster deutscher Kalendertag des Verlaufs (einschließlich).",
+            ["toDate"] = "Letzter deutscher Kalendertag des Verlaufs (einschließlich).",
             ["reportId"] = "Kennung des archivierten Monatsberichts.",
             ["financeId"] = "Kennung der monatlichen Standort-Finanzdaten.",
             ["bonusId"] = "Kennung der Prämienberechnung.",

@@ -44,6 +44,7 @@ public static class RepositoryServiceExtensions
         services.AddScoped<IEvaluationWorkflow, EvaluationWorkflowRepository>();
         services.AddSingleton<ComplaintSla>();
         services.AddScoped<IQualityManagement, QualityManagementRepository>();
+        services.AddScoped<ICleanCheckDashboard, CleanCheckDashboardRepository>();
         services.AddScoped<MonthlyOperationsRepository>();
         services.AddScoped<IMonthlyOperations>(sp => sp.GetRequiredService<MonthlyOperationsRepository>());
         services.AddScoped<IReportMailSource>(sp => sp.GetRequiredService<MonthlyOperationsRepository>());
