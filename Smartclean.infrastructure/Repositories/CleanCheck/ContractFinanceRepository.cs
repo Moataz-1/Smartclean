@@ -87,6 +87,7 @@ public sealed class ContractFinanceRepository(AppDbContext db, TimeProvider cloc
         join f in db.ContractLocationMonths.AsNoTracking().Where(f => f.ContractMonthId == month.Id)
             on l.Id equals f.ContractLocationId into finances
         from f in finances.DefaultIfEmpty()
+        orderby l.LocationId, l.Id
         select new ContractMonthLocationDTO(l.Id, l.LocationId, l.Location.Name,
             month.Status == ContractMonthStatus.Closed ? (decimal?)null : l.AgreedMonthlyRevenue,
             f == null ? null : new ContractLocationMonthDTO(f.Id, f.ContractId, f.ContractMonthId, f.ContractLocationId,
@@ -166,8 +167,7 @@ public sealed class ContractFinanceRepository(AppDbContext db, TimeProvider cloc
         var links = MonthLinks(month);
         var total = await links.CountAsync(ct);
         var rows = await Locations(month, links.OrderBy(l => l.LocationId).ThenBy(l => l.Id)
-            .Skip((p.PageNumber - 1) * p.PageSize).Take(p.PageSize))
-            .OrderBy(l => l.LocationId).ThenBy(l => l.ContractLocationId).ToListAsync(ct);
+            .Skip((p.PageNumber - 1) * p.PageSize).Take(p.PageSize)).ToListAsync(ct);
         return new(200, Page(p.PageNumber, p.PageSize, total, rows));
     }
 
