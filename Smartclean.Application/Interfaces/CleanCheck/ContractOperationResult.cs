@@ -1,4 +1,4 @@
-﻿namespace Smartclean.Application.Interfaces.CleanCheck
+namespace Smartclean.Application.Interfaces.CleanCheck
 {
     public enum ContractOperationStatus
     {
@@ -22,7 +22,8 @@
         ContractLocationHasFinancialHistory,
 
         DatesOutsideContract,
-        ConcurrencyConflict
+        ConcurrencyConflict,
+        LocationContractOverlap
     }
 
     public sealed record ContractOperationResult(

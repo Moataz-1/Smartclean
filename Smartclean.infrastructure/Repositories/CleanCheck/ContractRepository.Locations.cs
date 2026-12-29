@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Smartclean.Application.Interfaces.CleanCheck;
 using Smartclean.Contracts.DTO.CleanCheck;
@@ -75,6 +75,10 @@ namespace Smartclean.infrastructure.Repositories.CleanCheck
 
                 var effectiveEnd =
                     dto.EndDate ?? contract.EndDate ?? DateOnly.MaxValue;
+
+                if (contract.Status == ContractStatus.Active &&
+                    await HasLocationOverlapAsync(companyId, contractId, dto.LocationId, start, effectiveEnd, cancellationToken))
+                    return Result(ContractOperationStatus.LocationContractOverlap);
 
                 if (await HasClosedMonthsAsync(
                     contractId, start, effectiveEnd, cancellationToken))
@@ -206,6 +210,10 @@ namespace Smartclean.infrastructure.Repositories.CleanCheck
                 var newEnd =
                     dto.EndDate ?? contract.EndDate ?? DateOnly.MaxValue;
 
+                if (contract.Status == ContractStatus.Active &&
+                    await HasLocationOverlapAsync(companyId, contractId, link.LocationId, start, newEnd, cancellationToken))
+                    return Result(ContractOperationStatus.LocationContractOverlap);
+
                 if (oldEnd != newEnd)
                 {
                     var earlierEnd = oldEnd < newEnd
@@ -335,6 +343,31 @@ namespace Smartclean.infrastructure.Repositories.CleanCheck
                     ContractOperationStatus.ConcurrencyConflict);
             }
         }
+
+        // A single location may have several draft offers but never multiple
+        // effective contracts on the same day. Serializable transactions protect the check/write pair.
+        private IQueryable<ContractLocation> OtherEffectiveLinks(int companyId, int contractId) =>
+            _context.ContractLocations.Where(x => x.CompanyId == companyId && x.ContractId != contractId &&
+                (x.Contract.Status == ContractStatus.Active || x.Contract.ActualEndDate != null) &&
+                (x.Contract.ActualEndDate == null || x.Contract.ActualEndDate >= x.StartDate));
+
+        private Task<bool> HasLocationOverlapAsync(int companyId, int contractId, int locationId,
+            DateOnly start, DateOnly end, CancellationToken ct) =>
+            OtherEffectiveLinks(companyId, contractId).AnyAsync(x => x.LocationId == locationId &&
+                x.StartDate <= end && (x.EndDate == null || x.EndDate >= start) &&
+                (x.Contract.EndDate == null || x.Contract.EndDate >= start) &&
+                (x.Contract.ActualEndDate == null || x.Contract.ActualEndDate >= start), ct);
+
+        private Task<bool> HasContractOverlapAsync(int companyId, int contractId, DateOnly? end, CancellationToken ct) =>
+            (from own in _context.ContractLocations
+             where own.CompanyId == companyId && own.ContractId == contractId
+             join other in OtherEffectiveLinks(companyId, contractId) on own.LocationId equals other.LocationId
+             where (end == null || other.StartDate <= end) &&
+                 (own.EndDate == null || other.StartDate <= own.EndDate) &&
+                 (other.EndDate == null || other.EndDate >= own.StartDate) &&
+                 (other.Contract.EndDate == null || other.Contract.EndDate >= own.StartDate) &&
+                 (other.Contract.ActualEndDate == null || other.Contract.ActualEndDate >= own.StartDate)
+             select other.Id).AnyAsync(ct);
 
         private Task<Contract?> FindContractAsync(
             int companyId,

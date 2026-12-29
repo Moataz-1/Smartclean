@@ -182,7 +182,8 @@ def run(browser):
         assert item["status"] in (0, "Draft", "draft")
         assert item["currency"] == "EUR"
         admin.call("Doppelte Vertragsnummer ablehnen", "POST", CONTRACTS, 409, params=cb, body=data)
-        admin.call("Fremden Vertrag nicht anzeigen", "GET", detail, 404, params=other)
+        missing, _ = admin.call("Fremden Vertrag nicht anzeigen", "GET", detail, 404, params=other)
+        assert missing["statusMessage"] == "Vertrag nicht gefunden"
         admin.call("Fremden Vertrag nicht bearbeiten", "PUT", detail, 404, params=other, body=data)
         items, _ = admin.call("Vertragsliste abrufen", "GET", CONTRACTS, 200, params=ca)
         assert items["totalCount"] == 1 and items["data"][0]["id"] == contract
@@ -219,11 +220,16 @@ def run(browser):
         admin.call("Vertrag aktivieren", "PUT", detail + "/status", 200, params=cp, body={"status": 1})
         admin.call("Aktiven Vertragsstandort nicht entfernen", "DELETE", link_path, 409,
                    params=dict(cp, contractLocationId=linked["id"]))
+        overlapping, _ = admin.call("Zweiten Vertragsentwurf erstellen", "POST", CONTRACTS, 201, params=ca,
+                                    body=dict(data, contractNumber="SWAGGER-OVERLAP"))
+        second_contract = dict(ca, contractId=overlapping["id"])
+        admin.call("Standort im Entwurf zuordnen", "POST", links, 201, params=second_contract, body=link_data)
+        admin.call("Überschneidenden Vertrag nicht aktivieren", "PUT", detail + "/status", 409, params=second_contract, body={"status": 1})
         admin.call("Vertrag kündigen", "PUT", detail + "/status", 200, params=cp, body={"status": 3})
         admin.call("Gekündigten Vertrag nicht aktivieren", "PUT", detail + "/status", 409, params=cp, body={"status": 1})
         admin.call("Gekündigten Vertrag nicht bearbeiten", "PUT", detail, 409, params=cp, body=data)
         item, _ = admin.call("Endstatus kontrollieren", "GET", detail, 200, params=cp, capture="04-vertrag-gekuendigt.png")
-        assert item["status"] in (3, "Terminated", "terminated")
+        assert item["status"] in (3, "Terminated", "terminated") and item["actualEndDate"] is not None
         eligible, _ = admin.call("Mitarbeiter suchen", "GET", "/api/employees", 200,
                                  query={"search": "cc05-employee@example.invalid"})
         assert eligible["totalCount"] == 1
@@ -458,6 +464,10 @@ def run(browser):
             assert final["completedAtUtc"] and final["completedOnTime"] is None
             assert all(p["signedAtUtc"] for p in final["participants"])
             assert len({x["checkedByParticipantId"] for x in final["items"]}) == 2
+            excuse_path = scoped + "/executions/{executionId}/participants/{participantId}/excuse"
+            excuse_params = dict(pc, executionId=eid, participantId=final["participants"][0]["id"])
+            worker.call("Mitarbeiter darf nicht entschuldigen", "PUT", excuse_path, 403, params=excuse_params, body={"reason": "Test"})
+            admin.call("Unterzeichneten Teilnehmer nicht entschuldigen", "PUT", excuse_path, 409, params=excuse_params, body={"reason": "Test"})
             customer.call("Reinigung nach Abschluss nicht ändern", "PUT", checks, 403,
                           params=dict(ep, checkId=cid1), body={"isDone": False})
             worker.call("Abgeschlossene Reinigung unveränderlich", "PUT", checks, 409,
@@ -519,10 +529,8 @@ def run(browser):
                 assert internal["totalCount"] == 2
                 worker_history, _ = worker.call("Mitarbeiter sieht keine fremden Bewertungszeiträume", "GET", evaluations, 200, params=pc)
                 assert worker_history["totalCount"] == 0
-                customer.call("Einwilligung zur Veröffentlichung zurückziehen", "PUT", pub, 200, params=ep,
-                              body={"publish": False, "revision": published["revision"]})
-                hidden, _ = visitor.call("Zurückgezogener Text nicht öffentlich", "GET", reviews, 200)
-                assert hidden["totalCount"] == 0
+                publication_params = ep
+                publication_revision = published["revision"]
             finally:
                 visitor.close()
             # CC-12–14: complaint state machine, repeated issue escalation and private office inspection.
@@ -619,6 +627,16 @@ def run(browser):
             assert all(x["locationId"] == lc for x in history["data"])
             admin.call("Standortzugriff entziehen", "DELETE", LOCATIONS + "/{locationId}/customers/{companyCustomerId}",
                        200, params=dict(pc, companyCustomerId=member))
+            outsider.call("Fremde Einwilligung nicht entziehen", "PUT", pub, 404, params=publication_params,
+                          body={"publish": False, "revision": publication_revision})
+            customer.call("Einwilligung nach Zugriffsentzug zurückziehen", "PUT", pub, 200, params=publication_params,
+                          body={"publish": False, "revision": publication_revision})
+            visitor = Swagger(browser)
+            try:
+                hidden, _ = visitor.call("Zurückgezogener Text nicht öffentlich", "GET", reviews, 200)
+                assert hidden["totalCount"] == 0
+            finally:
+                visitor.close()
             customer.call("Entzogener Zugriff wirkt sofort", "GET", daily, 404, params=pc)
             customer.call("Entzogener Bericht bleibt geschützt", "GET", report_root+"/{reportId}/pdf", 404, params=rp)
             summary, _ = customer.call("Übersicht entfernt entzogenen Standort sofort", "GET", dashboard, 200)

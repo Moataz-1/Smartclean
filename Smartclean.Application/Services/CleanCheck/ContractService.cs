@@ -1,4 +1,4 @@
-﻿using Smartclean.Application.Interfaces.CleanCheck;
+using Smartclean.Application.Interfaces.CleanCheck;
 using Smartclean.Contracts.DTO.CleanCheck;
 using Smartclean.Contracts.Sharing.CleanCheck;
 using Smartclean.Domain.Enums;
@@ -55,10 +55,11 @@ namespace Smartclean.Application.Services.CleanCheck
             int companyId,
             int contractId,
             ContractStatus status,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            DateOnly? actualEndDate = null)
         {
             return _repository.SetStatusAsync(
-                companyId, contractId, status, cancellationToken);
+                companyId, contractId, status, cancellationToken, actualEndDate);
         }
 
         public Task<CompanyPage<ContractLocationDTO>?> GetLocationsAsync(

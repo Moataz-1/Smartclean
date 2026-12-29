@@ -103,6 +103,7 @@ public sealed class CleaningExecutionParticipantConfiguration : IEntityTypeConfi
     {
         b.ToTable("CleaningExecutionParticipants", "cleancheck", t =>
         {
+            t.HasCheckConstraint("CK_CleaningParticipants_Excuse", "(\"ExcusedAtUtc\" IS NULL AND \"ExcuseReason\" IS NULL AND \"ExcusedByUserId\" IS NULL) OR (\"ExcusedAtUtc\" IS NOT NULL AND \"SignedAtUtc\" IS NULL AND \"ExcusedAtUtc\" >= \"JoinedAtUtc\" AND \"ExcuseReason\" IS NOT NULL)");
             t.HasCheckConstraint("CK_CleaningParticipants_Times", "\"SignedAtUtc\" IS NULL OR \"SignedAtUtc\" >= \"JoinedAtUtc\"");
         });
         b.HasKey(x => x.Id);
@@ -111,6 +112,12 @@ public sealed class CleaningExecutionParticipantConfiguration : IEntityTypeConfi
         b.Property(x => x.EmployeeUserId).HasColumnType("text");
         b.Property(x => x.JoinedAtUtc).HasColumnType("timestamp with time zone");
         b.Property(x => x.SignedAtUtc).HasColumnType("timestamp with time zone");
+        b.Property(x => x.ExcusedAtUtc).HasColumnType("timestamp with time zone");
+        b.Property(x => x.ExcuseReason).HasMaxLength(500);
+        b.HasOne<Smartclean.Domain.Entities.AppUser>().WithMany().HasForeignKey(x => x.ExcusedByUserId)
+            .OnDelete(DeleteBehavior.SetNull).HasConstraintName("FK_CleaningParticipants_ExcusedBy");
+        b.HasIndex(x => x.ExcusedByUserId).HasDatabaseName("IX_CleaningParticipants_ExcusedBy");
+
         b.HasOne(x => x.Execution).WithMany(x => x.Participants)
             .HasForeignKey(x => x.ExecutionId)
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_CleaningParticipants_Execution");

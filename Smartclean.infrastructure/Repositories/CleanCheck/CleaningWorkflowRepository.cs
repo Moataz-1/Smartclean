@@ -287,7 +287,7 @@ public sealed class CleaningWorkflowRepository(AppDbContext db, TimeProvider clo
                     c.CheckedAtUtc, c.CheckedByParticipantId)).ToArray(),
                 execution.Participants.OrderBy(p => p.Id).Select(p => new CleaningParticipantDTO(p.Id,
                     p.EmployeeUserId is null ? "Ehemaliger Mitarbeiter" : p.EmployeeUser?.Name,
-                    p.JoinedAtUtc, p.SignedAtUtc, p.EmployeeUserId == actor.UserId)).ToArray());
+                    p.JoinedAtUtc, p.SignedAtUtc, p.EmployeeUserId == actor.UserId, p.ExcusedAtUtc, IsAdmin(actor) ? p.ExcuseReason : null)).ToArray());
         }
         DailyCleaningTaskDTO[] tasks = plan is null ? [] : Due(plan, date).Select(i => new DailyCleaningTaskDTO(i.Id, null,
             i.Area, i.Description, i.Position, null, null)).ToArray();
@@ -320,6 +320,8 @@ public sealed class CleaningWorkflowRepository(AppDbContext db, TimeProvider clo
         var active = await HasActiveContractAsync(companyId, locationId, date, ct);
         if (existing is not null)
         {
+            if (existing.Participants.Any(p => p.EmployeeUserId == actor.UserId && p.ExcusedAtUtc.HasValue))
+                return Conflict("Teilnahme wurde administrativ entschuldigt");
             if (existing.Participants.Any(p => p.EmployeeUserId == actor.UserId))
                 return Ok(DescribeDaily(actor, date, existing.Plan, active, active, existing));
             if (existing.CompletedAtUtc.HasValue || existing.Participants.Any(p => p.SignedAtUtc.HasValue))
@@ -360,7 +362,7 @@ public sealed class CleaningWorkflowRepository(AppDbContext db, TimeProvider clo
         var execution = await WithDetails(Executions(companyId, locationId, date)).SingleOrDefaultAsync(x => x.Id == executionId, ct);
         if (execution is null) return Missing();
         var participant = execution.Participants.SingleOrDefault(p => p.EmployeeUserId == actor.UserId);
-        if (participant is null) return Conflict("Mitarbeiter muss die Reinigung zuerst starten oder beitreten");
+        if (participant is null || participant.ExcusedAtUtc.HasValue) return Conflict("Aktive Teilnahme erforderlich");
         var check = execution.Checks.SingleOrDefault(x => x.Id == checkId);
         if (check is null) return Missing();
         if (execution.CompletedAtUtc.HasValue || execution.Participants.Any(p => p.SignedAtUtc.HasValue))
@@ -382,31 +384,68 @@ public sealed class CleaningWorkflowRepository(AppDbContext db, TimeProvider clo
     {
         if (actor.Role != AppRoles.Employee || !await IsCurrentActorAsync(actor, ct)) return Forbidden();
         if (dto.Confirmed != true) return Invalid("Persönliche Bestätigung erforderlich");
-        var date = Today;
-        if (!await HasSiteAsync(actor, companyId, locationId, date, ct)) return Missing();
-        var execution = await WithDetails(Executions(companyId, locationId, date)).SingleOrDefaultAsync(x => x.Id == executionId, ct);
+        if (!await HasSiteAsync(actor, companyId, locationId, Today, ct)) return Missing();
+        var execution = await WithDetails(db.CleaningExecutions.Where(e => e.CompanyId == companyId &&
+            e.LocationId == locationId && e.WorkDate <= Today)).SingleOrDefaultAsync(x => x.Id == executionId, ct);
         if (execution is null) return Missing();
+        var date = execution.WorkDate;
         var participant = execution.Participants.SingleOrDefault(p => p.EmployeeUserId == actor.UserId);
-        if (participant is null) return Conflict("Mitarbeiter muss zuerst beitreten");
+        if (participant is null || participant.ExcusedAtUtc.HasValue) return Conflict("Aktive Teilnahme erforderlich");
         if (participant.SignedAtUtc is null)
         {
+            if (await IsArchived(execution, ct)) return Conflict("Monatsbericht bereits archiviert");
             if (execution.CompletedAtUtc.HasValue || execution.Checks.Count == 0 ||
                 execution.Checks.Any(c => c.CheckedAtUtc == null))
                 return Conflict("Bestätigung erst nach Erledigung aller geplanten Aufgaben möglich");
             var now = UtcNow;
             participant.SignedAtUtc = now;
-            // Each worker confirms individually. The shared cleaning completes only once all joined workers have signed.
-            if (execution.Participants.All(p => p.SignedAtUtc.HasValue))
-            {
-                execution.CompletedAtUtc = now;
-                var local = TimeZoneInfo.ConvertTimeFromUtc(now, GermanTime);
-                execution.CompletedOnTime = execution.Plan.Deadline is TimeOnly deadline
-                    ? DateOnly.FromDateTime(local) == date && TimeOnly.FromDateTime(local) <= deadline : null;
-            }
+            CompleteIfConfirmed(execution);
             execution.Revision++;
             await db.SaveChangesAsync(ct);
         }
         return Ok(DescribeDaily(actor, date, execution.Plan, await HasActiveContractAsync(companyId, locationId, date, ct), false, execution));
+    }, ct);
+
+    private Task<bool> IsArchived(CleaningExecution execution, CancellationToken ct) =>
+        db.SiteMonthlyReports.AnyAsync(r => r.CompanyId == execution.CompanyId && r.LocationId == execution.LocationId &&
+            r.Month == new DateOnly(execution.WorkDate.Year, execution.WorkDate.Month, 1), ct);
+
+    private static void CompleteIfConfirmed(CleaningExecution execution)
+    {
+        if (execution.Checks.Count == 0 || execution.Checks.Any(c => c.CheckedAtUtc == null) ||
+            execution.Participants.Any(p => p.SignedAtUtc == null && p.ExcusedAtUtc == null)) return;
+        var lastSignature = execution.Participants.Max(p => p.SignedAtUtc);
+        if (lastSignature is not DateTime signed) return;
+        execution.CompletedAtUtc = signed;
+        var local = TimeZoneInfo.ConvertTimeFromUtc(signed, GermanTime);
+        execution.CompletedOnTime = execution.Plan.Deadline is TimeOnly deadline
+            ? DateOnly.FromDateTime(local) == execution.WorkDate && TimeOnly.FromDateTime(local) <= deadline : null;
+    }
+
+    public Task<WorkflowResult> ExcuseAsync(CleanCheckActor actor, int companyId, int locationId, int executionId,
+        int participantId, CleaningExcuseDTO dto, CancellationToken ct) => WriteAsync(async () =>
+    {
+        if (!IsAdmin(actor) || !await IsCurrentActorAsync(actor, ct)) return Forbidden();
+        var reason = dto.Reason?.Trim();
+        if (string.IsNullOrEmpty(reason) || reason.Length > 500) return Invalid("Begründung (1–500 Zeichen) erforderlich");
+        var execution = await WithDetails(db.CleaningExecutions.Where(e => e.CompanyId == companyId &&
+            e.LocationId == locationId && e.WorkDate <= Today)).SingleOrDefaultAsync(x => x.Id == executionId, ct);
+        if (execution is null) return Missing();
+        var participant = execution.Participants.SingleOrDefault(p => p.Id == participantId);
+        if (participant is null) return Missing();
+        if (execution.CompletedAtUtc.HasValue || participant.SignedAtUtc.HasValue || participant.ExcusedAtUtc.HasValue ||
+            await IsArchived(execution, ct)) return Conflict("Teilnahme oder Monatsbericht bereits abgeschlossen");
+        if (!execution.Participants.Any(p => p.Id != participantId && p.ExcusedAtUtc == null))
+            return Conflict("Mindestens ein nicht entschuldigter Teilnehmer muss verbleiben");
+        // Preserve the actual task attribution and never manufacture a signature.
+        participant.ExcusedAtUtc = UtcNow;
+        participant.ExcusedByUserId = actor.UserId;
+        participant.ExcuseReason = reason;
+        CompleteIfConfirmed(execution);
+        execution.Revision++;
+        await db.SaveChangesAsync(ct);
+        return Ok(DescribeDaily(actor, execution.WorkDate, execution.Plan,
+            await HasActiveContractAsync(companyId, locationId, execution.WorkDate, ct), false, execution));
     }, ct);
 
     private async Task<WorkflowResult> WriteAsync(Func<Task<WorkflowResult>> action, CancellationToken ct)

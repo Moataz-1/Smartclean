@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace Smartclean.Contracts.DTO.CleanCheck
 {
@@ -21,7 +21,7 @@ namespace Smartclean.Contracts.DTO.CleanCheck
                  decimal.Round(revenue, 2) != revenue))
             {
                 yield return new ValidationResult(
-                    "Invalid monthly revenue.",
+                    "Ungültiger Monatsumsatz.",
                     new[] { nameof(AgreedMonthlyRevenue) });
             }
 
@@ -30,7 +30,7 @@ namespace Smartclean.Contracts.DTO.CleanCheck
                 EndDate.Value < StartDate.Value)
             {
                 yield return new ValidationResult(
-                    "End date cannot be before start date.",
+                    "Enddatum darf nicht vor dem Startdatum liegen.",
                     new[] { nameof(EndDate) });
             }
         }

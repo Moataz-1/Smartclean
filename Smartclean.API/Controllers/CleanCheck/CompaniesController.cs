@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Smartclean.API.Helper;
@@ -68,7 +68,7 @@ namespace Smartclean.API.Controllers.CleanCheck
             {
                 return NotFound(new ResponseAPI(
                     404,
-                    "Company not found"));
+                    "Unternehmen nicht gefunden"));
             }
 
             return Ok(company);
@@ -92,7 +92,7 @@ namespace Smartclean.API.Controllers.CleanCheck
                 new { id },
                 new ResponseAPI(
                     201,
-                    "Company created successfully"));
+                    "Unternehmen erfolgreich erstellt"));
         }
 
         /// <summary>Unternehmensdaten bearbeiten</summary>
@@ -112,7 +112,7 @@ namespace Smartclean.API.Controllers.CleanCheck
 
             return MapWriteResult(
                 result,
-                "Company updated successfully");
+                "Unternehmen erfolgreich aktualisiert");
         }
 
         /// <summary>Unternehmen aktivieren oder deaktivieren</summary>
@@ -129,7 +129,7 @@ namespace Smartclean.API.Controllers.CleanCheck
             {
                 return BadRequest(new ResponseAPI(
                     400,
-                    "Company status is required"));
+                    "Unternehmensstatus erforderlich"));
             }
 
             var result = await _companyService.SetStatusAsync(
@@ -139,7 +139,7 @@ namespace Smartclean.API.Controllers.CleanCheck
 
             return MapWriteResult(
                 result,
-                "Company status updated successfully");
+                "Unternehmensstatus erfolgreich aktualisiert");
         }
 
         /// <summary>Zugeordnete Kunden eines Unternehmens auflisten</summary>
@@ -161,7 +161,7 @@ namespace Smartclean.API.Controllers.CleanCheck
             {
                 return NotFound(new ResponseAPI(
                     404,
-                    "Company not found"));
+                    "Unternehmen nicht gefunden"));
             }
 
             return Ok(new Pagination<CompanyCustomerDTO>(
@@ -191,37 +191,37 @@ namespace Smartclean.API.Controllers.CleanCheck
                 CompanyCustomerLinkResult.Linked =>
                     Ok(new ResponseAPI(
                         200,
-                        "Customer linked successfully")),
+                        "Kunde erfolgreich zugeordnet")),
 
                 CompanyCustomerLinkResult.CompanyNotFound =>
                     NotFound(new ResponseAPI(
                         404,
-                        "Company not found")),
+                        "Unternehmen nicht gefunden")),
 
                 CompanyCustomerLinkResult.CustomerNotFound =>
                     NotFound(new ResponseAPI(
                         404,
-                        "Customer not found")),
+                        "Kunde nicht gefunden")),
 
                 CompanyCustomerLinkResult.CompanyInactive =>
                     Conflict(new ResponseAPI(
                         409,
-                        "Company is inactive")),
+                        "Unternehmen ist inaktiv")),
 
                 CompanyCustomerLinkResult.CustomerNotEligible =>
                     Conflict(new ResponseAPI(
                         409,
-                        "Customer is not eligible")),
+                        "Kunde ist nicht berechtigt")),
 
                 CompanyCustomerLinkResult.AlreadyLinked =>
                     Conflict(new ResponseAPI(
                         409,
-                        "Customer is already linked")),
+                        "Kunde ist bereits zugeordnet")),
 
                 CompanyCustomerLinkResult.ConcurrencyConflict =>
                     Conflict(new ResponseAPI(
                         409,
-                        "Concurrent modification detected")),
+                        "Gleichzeitige Änderung erkannt")),
 
                 _ => StatusCode(500, new ResponseAPI(500))
             };
@@ -252,22 +252,22 @@ namespace Smartclean.API.Controllers.CleanCheck
                 CompanyCustomerUnlinkResult.Removed =>
                     Ok(new ResponseAPI(
                         200,
-                        "Customer unlinked successfully")),
+                        "Kundenzuordnung erfolgreich entfernt")),
 
                 CompanyCustomerUnlinkResult.CompanyNotFound =>
                     NotFound(new ResponseAPI(
                         404,
-                        "Company not found")),
+                        "Unternehmen nicht gefunden")),
 
                 CompanyCustomerUnlinkResult.NotLinked =>
                     NotFound(new ResponseAPI(
                         404,
-                        "Customer is not linked")),
+                        "Kunde ist nicht zugeordnet")),
 
                 CompanyCustomerUnlinkResult.ConcurrencyConflict =>
                     Conflict(new ResponseAPI(
                         409,
-                        "Concurrent modification detected")),
+                        "Gleichzeitige Änderung erkannt")),
 
                 _ => StatusCode(500, new ResponseAPI(500))
             };
@@ -287,12 +287,12 @@ namespace Smartclean.API.Controllers.CleanCheck
                 CompanyWriteResult.NotFound =>
                     NotFound(new ResponseAPI(
                         404,
-                        "Company not found")),
+                        "Unternehmen nicht gefunden")),
 
                 CompanyWriteResult.ConcurrencyConflict =>
                     Conflict(new ResponseAPI(
                         409,
-                        "Concurrent modification detected")),
+                        "Gleichzeitige Änderung erkannt")),
 
                 _ => StatusCode(500, new ResponseAPI(500))
             };

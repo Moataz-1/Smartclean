@@ -413,6 +413,9 @@ namespace Smartclean.infrastructure.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<DateOnly?>("ActualEndDate")
+                        .HasColumnType("date");
+
                     b.Property<int>("CompanyId")
                         .HasColumnType("integer");
 
@@ -852,6 +855,16 @@ namespace Smartclean.infrastructure.Migrations
                     b.Property<string>("EmployeeUserId")
                         .HasColumnType("text");
 
+                    b.Property<DateTime?>("ExcusedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ExcusedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ExcuseReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<int>("ExecutionId")
                         .HasColumnType("integer");
 
@@ -878,8 +891,13 @@ namespace Smartclean.infrastructure.Migrations
                     b.HasIndex("EmployeeUserId")
                         .HasDatabaseName("IX_CleaningParticipants_Employee");
 
+                    b.HasIndex("ExcusedByUserId")
+                        .HasDatabaseName("IX_CleaningParticipants_ExcusedBy");
+
                     b.ToTable("CleaningExecutionParticipants", "cleancheck", t =>
                         {
+                            t.HasCheckConstraint("CK_CleaningParticipants_Excuse", "(\"ExcusedAtUtc\" IS NULL AND \"ExcuseReason\" IS NULL AND \"ExcusedByUserId\" IS NULL) OR (\"ExcusedAtUtc\" IS NOT NULL AND \"SignedAtUtc\" IS NULL AND \"ExcusedAtUtc\" >= \"JoinedAtUtc\" AND \"ExcuseReason\" IS NOT NULL)");
+
                             t.HasCheckConstraint("CK_CleaningParticipants_Times", "\"SignedAtUtc\" IS NULL OR \"SignedAtUtc\" >= \"JoinedAtUtc\"");
                         });
                 });
@@ -1936,6 +1954,12 @@ namespace Smartclean.infrastructure.Migrations
                         .HasForeignKey("EmployeeUserId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("FK_CleaningParticipants_Employee");
+
+                    b.HasOne("Smartclean.Domain.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ExcusedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("FK_CleaningParticipants_ExcusedBy");
 
                     b.Navigation("Execution");
 

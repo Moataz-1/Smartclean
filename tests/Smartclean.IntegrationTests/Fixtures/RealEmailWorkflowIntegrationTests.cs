@@ -1,4 +1,10 @@
 using System.Collections.Concurrent;
+using System.Text;
+using MimeKit;
+using Smartclean.Application.Interfaces.CleanCheck;
+using Smartclean.Contracts.DTO.CleanCheck;
+using Smartclean.Domain.Entities.CleanCheck;
+using Smartclean.infrastructure.Repositories.CleanCheck;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -126,6 +132,98 @@ public sealed class RealEmailWorkflowIntegrationTests : PostgreSqlIntegrationTes
             $"email-confirmation:{confirmationUser.Id}"));
         Assert.True(await redis.KeyExistsAsync(
             $"invitation:{invitationUser.Id}"));
+    }
+
+    [Fact]
+    public async Task MonthlyReport_RealSmtpPdfAttachmentAndWithdrawnConsent()
+    {
+        _smtp.Reset();
+        var admin = await CreateUserAsync(role: AppRoles.Admin);
+        var customer = await CreateUserAsync(role: AppRoles.Customer);
+        var withdrawn = await CreateUserAsync(role: AppRoles.Customer);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin")));
+        var month = new DateOnly(today.Year, today.Month, 1).AddMonths(-1);
+        await using var db = Database.CreateDbContext();
+        var company = new Company { Name = Guid.NewGuid().ToString("N"), Street = "Test Straße", HouseNumber = "1", ZipCode = "38518", City = "Gifhorn" };
+        db.Companies.Add(company);
+        await db.SaveChangesAsync();
+        try
+        {
+            var location = new CleaningLocation { CompanyId = company.Id, Name = "SMTP Test", Street = "Test Straße", HouseNumber = "2", ZipCode = "38518", City = "Gifhorn" };
+            var contract = new Contract { CompanyId = company.Id, ContractNumber = Guid.NewGuid().ToString("N"), StartDate = month, Status = ContractStatus.Active };
+            var members = new[] { customer, withdrawn }.Select(u => new CompanyCustomer { CompanyId = company.Id, CustomerUserId = u.Id }).ToArray();
+            db.CleaningLocations.Add(location);
+            db.Contracts.Add(contract);
+            db.CompanyCustomers.AddRange(members);
+            await db.SaveChangesAsync();
+            db.ContractLocations.Add(new ContractLocation { CompanyId = company.Id, ContractId = contract.Id, LocationId = location.Id, StartDate = month, AgreedMonthlyRevenue = 500 });
+            foreach (var member in members)
+                db.CustomerLocationAccesses.Add(new CustomerLocationAccess { CompanyId = company.Id, LocationId = location.Id, CompanyCustomerId = member.Id, GrantedAtUtc = DateTime.UtcNow });
+            db.SiteEvaluations.Add(new SiteEvaluation { CompanyId = company.Id, LocationId = location.Id, CustomerUserId = customer.Id,
+                Kind = EvaluationKind.Monthly, PeriodStart = month, PeriodEnd = month.AddMonths(1).AddDays(-1), Stars = 4,
+                CleanlinessStars = 4, ThoroughnessStars = 4, ChecklistStars = 4, Publication = ReviewPublication.Private, SubmittedAtUtc = DateTime.UtcNow });
+            await db.SaveChangesAsync();
+            var evaluations = new EvaluationWorkflowRepository(db, TimeProvider.System);
+            var reports = new MonthlyOperationsRepository(db, TimeProvider.System, evaluations);
+            var sender = new CleanCheckActor(admin.Id, AppRoles.Admin);
+            var recipient = new CleanCheckActor(customer.Id, AppRoles.Customer);
+            var revoked = new CleanCheckActor(withdrawn.Id, AppRoles.Customer);
+            Assert.Equal(200, (await reports.PreferenceAsync(recipient, company.Id, true, default)).StatusCode);
+            Assert.Equal(200, (await reports.PreferenceAsync(revoked, company.Id, true, default)).StatusCode);
+            var result = await reports.CreateReportAsync(sender, company.Id, location.Id, new() { Month = month }, default);
+            Assert.Equal(201, result.StatusCode);
+            var report = Assert.IsType<ReportHeader>(result.Data);
+            var expectedPdf = await db.SiteMonthlyReports.Where(r => r.Id == report.Id).Select(r => r.Pdf).SingleAsync();
+            var jobIds = await db.ReportEmailDeliveries.Where(d => d.ReportId == report.Id)
+                .ToDictionaryAsync(d => d.CompanyCustomerId, d => d.JobId);
+            Assert.Equal(2, jobIds.Count);
+            Assert.Equal(200, (await reports.PreferenceAsync(revoked, company.Id, false, default)).StatusCode);
+
+            var worker = CreateWorker();
+            await worker.StartAsync(CancellationToken.None);
+            IReadOnlyList<EmailJob> completed;
+            try
+            {
+                completed = await WaitForTerminalJobsAsync(jobIds.Values.ToArray(), TimeSpan.FromSeconds(30));
+            }
+            finally
+            {
+                await worker.StopAsync(CancellationToken.None);
+                worker.Dispose();
+            }
+            Assert.Equal(EmailJobStatus.Sent, Find(completed, jobIds[members[0].Id]).Status);
+            Assert.Equal(EmailJobStatus.Skipped, Find(completed, jobIds[members[1].Id]).Status);
+            var exchange = Assert.Single(_smtp.Exchanges, e => e.Accepted);
+            Assert.True(exchange.Tls);
+            Assert.True(exchange.Authenticated);
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(exchange.Message));
+            var message = MimeMessage.Load(stream);
+            Assert.Equal(customer.Email, Assert.Single(message.To.Mailboxes).Address);
+            Assert.Equal("SmartClean - Ihr Monatsbericht", message.Subject);
+            var attachment = Assert.IsType<MimePart>(Assert.Single(message.Attachments));
+            Assert.Equal("application/pdf", attachment.ContentType.MimeType);
+            Assert.Equal($"SmartClean-{month:yyyy-MM}.pdf", attachment.FileName);
+            using var decoded = new MemoryStream();
+            attachment.Content.DecodeTo(decoded);
+            Assert.Equal(expectedPdf, decoded.ToArray());
+        }
+        finally
+        {
+            await using var cleanup = Database.CreateDbContext();
+            var reportIds = cleanup.SiteMonthlyReports.Where(r => r.CompanyId == company.Id).Select(r => r.Id);
+            var jobs = await cleanup.ReportEmailDeliveries.Where(d => reportIds.Contains(d.ReportId)).Select(d => d.JobId).ToListAsync();
+            await cleanup.SiteMonthlyReports.Where(r => r.CompanyId == company.Id).ExecuteDeleteAsync();
+            await cleanup.EmailJobs.Where(j => jobs.Contains(j.Id)).ExecuteDeleteAsync();
+            await cleanup.ReportEmailPreferences.Where(p => p.CompanyCustomer.CompanyId == company.Id).ExecuteDeleteAsync();
+            await cleanup.CleanCheckNotifications.Where(n => n.CompanyId == company.Id).ExecuteDeleteAsync();
+            await cleanup.SiteEvaluations.Where(e => e.CompanyId == company.Id).ExecuteDeleteAsync();
+            await cleanup.ContractLocations.Where(l => l.CompanyId == company.Id).ExecuteDeleteAsync();
+            await cleanup.Contracts.Where(c => c.CompanyId == company.Id).ExecuteDeleteAsync();
+            await cleanup.CustomerLocationAccesses.Where(a => a.CompanyId == company.Id).ExecuteDeleteAsync();
+            await cleanup.CompanyCustomers.Where(c => c.CompanyId == company.Id).ExecuteDeleteAsync();
+            await cleanup.CleaningLocations.Where(l => l.CompanyId == company.Id).ExecuteDeleteAsync();
+            await cleanup.Companies.Where(c => c.Id == company.Id).ExecuteDeleteAsync();
+        }
     }
 
     [Fact]
@@ -469,3 +567,4 @@ public sealed class RealEmailWorkflowIntegrationTests : PostgreSqlIntegrationTes
         }
     }
 }
+

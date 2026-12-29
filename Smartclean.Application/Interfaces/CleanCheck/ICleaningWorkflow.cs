@@ -19,5 +19,6 @@ public interface ICleaningWorkflow
     Task<WorkflowResult> GetDailyAsync(CleanCheckActor actor, int companyId, int locationId, DateOnly? onDate, CancellationToken ct);
     Task<WorkflowResult> StartAsync(CleanCheckActor actor, int companyId, int locationId, CancellationToken ct);
     Task<WorkflowResult> CheckAsync(CleanCheckActor actor, int companyId, int locationId, int executionId, int checkId, CleaningCheckWriteDTO dto, CancellationToken ct);
+    Task<WorkflowResult> ExcuseAsync(CleanCheckActor actor, int companyId, int locationId, int executionId, int participantId, CleaningExcuseDTO dto, CancellationToken ct);
     Task<WorkflowResult> SignAsync(CleanCheckActor actor, int companyId, int locationId, int executionId, CleaningSignatureDTO dto, CancellationToken ct);
 }

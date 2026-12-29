@@ -153,6 +153,8 @@ public sealed class CleanCheckDashboardRepository(AppDbContext db, TimeProvider 
                 .Select(x=>new{AtUtc=x.CompletedAtUtc!.Value,Type="Reinigung abgeschlossen",LocationId=(int?)x.LocationId,EntityId=x.Id,EventId=x.Id,Actor=(string?)null,State=(int?)null}))
             .Concat(db.CleaningExecutionParticipants.AsNoTracking().Where(x=>runs.Any(r=>r.Id==x.ExecutionId) && x.SignedAtUtc>=start && x.SignedAtUtc<end)
                 .Select(x=>new{AtUtc=x.SignedAtUtc!.Value,Type="Reinigung bestätigt",LocationId=(int?)x.Execution.LocationId,EntityId=x.ExecutionId,EventId=x.Id,Actor=x.EmployeeUserId,State=(int?)null}))
+            .Concat(db.CleaningExecutionParticipants.AsNoTracking().Where(x=>runs.Any(r=>r.Id==x.ExecutionId) && x.ExcusedAtUtc>=start && x.ExcusedAtUtc<end)
+                .Select(x=>new{AtUtc=x.ExcusedAtUtc!.Value,Type="Teilnahme entschuldigt",LocationId=(int?)x.Execution.LocationId,EntityId=x.ExecutionId,EventId=x.Id,Actor=x.ExcusedByUserId,State=(int?)null}))
             .Concat(reviews.Where(x=>x.SubmittedAtUtc>=start && x.SubmittedAtUtc<end)
                 .Select(x=>new{AtUtc=x.SubmittedAtUtc,Type="Bewertung abgegeben",LocationId=(int?)x.LocationId,EntityId=x.Id,EventId=x.Id,Actor=x.CustomerUserId,State=(int?)x.Kind}))
             .Concat(complaints.Where(x=>x.CreatedAtUtc>=start && x.CreatedAtUtc<end)

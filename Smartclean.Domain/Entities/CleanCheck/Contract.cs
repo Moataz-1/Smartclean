@@ -1,4 +1,4 @@
-﻿using Smartclean.Domain.Enums;
+using Smartclean.Domain.Enums;
 
 namespace Smartclean.Domain.Entities.CleanCheck
 {
@@ -13,6 +13,9 @@ namespace Smartclean.Domain.Entities.CleanCheck
         public DateOnly StartDate { get; set; }
 
         public DateOnly? EndDate { get; set; }
+
+        // Last day actually covered; null for an unactivated cancellation.
+        public DateOnly? ActualEndDate { get; set; }
 
         public string Currency { get; set; } = "EUR";
 

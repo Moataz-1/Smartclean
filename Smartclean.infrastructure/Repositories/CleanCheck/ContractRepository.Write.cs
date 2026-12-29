@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Smartclean.Application.Interfaces.CleanCheck;
 using Smartclean.Contracts.DTO.CleanCheck;
@@ -180,6 +180,10 @@ namespace Smartclean.infrastructure.Repositories.CleanCheck
                     }
                 }
 
+                if (contract.Status == ContractStatus.Active &&
+                    await HasContractOverlapAsync(companyId, contractId, dto.EndDate, cancellationToken))
+                    return Result(ContractOperationStatus.LocationContractOverlap);
+
                 var affected = await _context.Contracts
                     .Where(x =>
                         x.CompanyId == companyId &&
@@ -218,7 +222,8 @@ namespace Smartclean.infrastructure.Repositories.CleanCheck
             int companyId,
             int contractId,
             ContractStatus status,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            DateOnly? actualEndDate = null)
         {
             if (!Enum.IsDefined(status))
                 return Result(ContractOperationStatus.InvalidData);
@@ -241,11 +246,9 @@ namespace Smartclean.infrastructure.Repositories.CleanCheck
                     return Result(ContractOperationStatus.ContractNotFound);
 
                 if (contract.Status == status)
-                {
-                    return Result(
-                        ContractOperationStatus.Success,
-                        contractId);
-                }
+                    return actualEndDate is null || actualEndDate == contract.ActualEndDate
+                        ? Result(ContractOperationStatus.Success, contractId)
+                        : Result(ContractOperationStatus.InvalidStatusTransition);
 
                 var validTransition = (contract.Status, status) switch
                 {
@@ -261,6 +264,42 @@ namespace Smartclean.infrastructure.Repositories.CleanCheck
                     return Result(
                         ContractOperationStatus.InvalidStatusTransition);
                 }
+
+                DateOnly? effectiveEnd = null;
+                if (contract.Status == ContractStatus.Active)
+                {
+                    var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(
+                        DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin")));
+                    effectiveEnd = actualEndDate ?? (status == ContractStatus.Expired
+                        ? contract.EndDate
+                        : contract.EndDate is DateOnly planned && planned < today ? planned : today);
+                    if (effectiveEnd is not DateOnly last || last > today ||
+                        (contract.EndDate is DateOnly plannedEnd && last > plannedEnd) ||
+                        (status == ContractStatus.Expired && (last < contract.StartDate ||
+                            (contract.EndDate.HasValue && last != contract.EndDate.Value))))
+                        return Result(ContractOperationStatus.InvalidData);
+
+                    // Never retroactively remove recorded work or archived financial/report history.
+                    var oldEnd = contract.EndDate ?? DateOnly.MaxValue;
+                    if (last < oldEnd)
+                    {
+                        var firstAffected = last.AddDays(1);
+                        var firstMonth = FirstOfMonth(firstAffected);
+                        var links = _context.ContractLocations.Where(x => x.ContractId == contractId);
+                        if (await _context.ContractMonths.AnyAsync(x => x.ContractId == contractId &&
+                                (x.Month > firstMonth || (x.Month == firstMonth &&
+                                    (firstAffected.Day == 1 || x.Status == ContractMonthStatus.Closed))), cancellationToken) ||
+                            await _context.CleaningExecutions.AnyAsync(e => e.CompanyId == companyId &&
+                                e.WorkDate >= firstAffected && e.WorkDate <= oldEnd &&
+                                links.Any(l => l.LocationId == e.LocationId && l.StartDate <= e.WorkDate &&
+                                    (l.EndDate == null || l.EndDate >= e.WorkDate)), cancellationToken) ||
+                            await _context.SiteMonthlyReports.AnyAsync(r => r.CompanyId == companyId &&
+                                r.Month >= firstMonth && links.Any(l => l.LocationId == r.LocationId), cancellationToken))
+                            return Result(ContractOperationStatus.ContractHasFinancialHistory);
+                    }
+                }
+                else if (actualEndDate.HasValue)
+                    return Result(ContractOperationStatus.InvalidData);
 
                 if (status == ContractStatus.Active)
                 {
@@ -293,6 +332,9 @@ namespace Smartclean.infrastructure.Repositories.CleanCheck
                         return Result(
                             ContractOperationStatus.LocationInactive);
                     }
+
+                    if (await HasContractOverlapAsync(companyId, contractId, contract.EndDate, cancellationToken))
+                        return Result(ContractOperationStatus.LocationContractOverlap);
                 }
 
                 var affected = await _context.Contracts
@@ -300,7 +342,8 @@ namespace Smartclean.infrastructure.Repositories.CleanCheck
                         x.CompanyId == companyId &&
                         x.Id == contractId)
                     .ExecuteUpdateAsync(setters => setters
-                        .SetProperty(x => x.Status, status),
+                        .SetProperty(x => x.Status, status)
+                        .SetProperty(x => x.ActualEndDate, effectiveEnd),
                         cancellationToken);
 
                 if (affected != 1)

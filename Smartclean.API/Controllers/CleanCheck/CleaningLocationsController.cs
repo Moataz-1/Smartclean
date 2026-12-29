@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Smartclean.API.Helper;
@@ -49,7 +49,7 @@ namespace Smartclean.API.Controllers.CleanCheck
             {
                 return NotFound(new ResponseAPI(
                     404,
-                    "Company not found"));
+                    "Unternehmen nicht gefunden"));
             }
 
             return Ok(
@@ -79,7 +79,7 @@ namespace Smartclean.API.Controllers.CleanCheck
             {
                 return NotFound(new ResponseAPI(
                     404,
-                    "Location not found"));
+                    "Standort nicht gefunden"));
             }
 
             return Ok(location);
@@ -115,12 +115,12 @@ namespace Smartclean.API.Controllers.CleanCheck
                     new { companyId, locationId },
                     new ResponseAPI(
                         201,
-                        "Location created successfully"));
+                        "Standort erfolgreich erstellt"));
             }
 
             return MapWriteResult(
                 result.Status,
-                "Location created successfully");
+                "Standort erfolgreich erstellt");
         }
 
         /// <summary>Reinigungsstandort bearbeiten</summary>
@@ -142,7 +142,7 @@ namespace Smartclean.API.Controllers.CleanCheck
 
             return MapWriteResult(
                 result,
-                "Location updated successfully");
+                "Standort erfolgreich aktualisiert");
         }
 
         /// <summary>Reinigungsstandort aktivieren oder deaktivieren</summary>
@@ -160,7 +160,7 @@ namespace Smartclean.API.Controllers.CleanCheck
             {
                 return BadRequest(new ResponseAPI(
                     400,
-                    "Location status is required"));
+                    "Standortstatus erforderlich"));
             }
 
             var result = await _service.SetStatusAsync(
@@ -171,7 +171,7 @@ namespace Smartclean.API.Controllers.CleanCheck
 
             return MapWriteResult(
                 result,
-                "Location status updated successfully");
+                "Standortstatus erfolgreich aktualisiert");
         }
 
         /// <summary>Zugeordnete Kunden eines Reinigungsstandorts auflisten</summary>
@@ -195,7 +195,7 @@ namespace Smartclean.API.Controllers.CleanCheck
             {
                 return NotFound(new ResponseAPI(
                     404,
-                    "Location not found"));
+                    "Standort nicht gefunden"));
             }
 
             return Ok(
@@ -228,42 +228,42 @@ namespace Smartclean.API.Controllers.CleanCheck
                 LocationAccessGrantResult.Granted =>
                     Ok(new ResponseAPI(
                         200,
-                        "Location access granted successfully")),
+                        "Standortzugriff erfolgreich erteilt")),
 
                 LocationAccessGrantResult.LocationNotFound =>
                     NotFound(new ResponseAPI(
                         404,
-                        "Location not found")),
+                        "Standort nicht gefunden")),
 
                 LocationAccessGrantResult.CompanyCustomerNotFound =>
                     NotFound(new ResponseAPI(
                         404,
-                        "Company customer not found")),
+                        "Unternehmenskunde nicht gefunden")),
 
                 LocationAccessGrantResult.CompanyInactive =>
                     Conflict(new ResponseAPI(
                         409,
-                        "Company is inactive")),
+                        "Unternehmen ist inaktiv")),
 
                 LocationAccessGrantResult.LocationInactive =>
                     Conflict(new ResponseAPI(
                         409,
-                        "Location is inactive")),
+                        "Standort ist inaktiv")),
 
                 LocationAccessGrantResult.CustomerNotEligible =>
                     Conflict(new ResponseAPI(
                         409,
-                        "Customer is not eligible")),
+                        "Kunde ist nicht berechtigt")),
 
                 LocationAccessGrantResult.AlreadyGranted =>
                     Conflict(new ResponseAPI(
                         409,
-                        "Location access already granted")),
+                        "Standortzugriff bereits erteilt")),
 
                 LocationAccessGrantResult.ConcurrencyConflict =>
                     Conflict(new ResponseAPI(
                         409,
-                        "Concurrent modification detected")),
+                        "Gleichzeitige Änderung erkannt")),
 
                 _ => StatusCode(
                     500,
@@ -294,22 +294,22 @@ namespace Smartclean.API.Controllers.CleanCheck
                 LocationAccessRevokeResult.Revoked =>
                     Ok(new ResponseAPI(
                         200,
-                        "Location access revoked successfully")),
+                        "Standortzugriff erfolgreich entzogen")),
 
                 LocationAccessRevokeResult.LocationNotFound =>
                     NotFound(new ResponseAPI(
                         404,
-                        "Location not found")),
+                        "Standort nicht gefunden")),
 
                 LocationAccessRevokeResult.NotGranted =>
                     NotFound(new ResponseAPI(
                         404,
-                        "Location access not found")),
+                        "Standortzugriff nicht gefunden")),
 
                 LocationAccessRevokeResult.ConcurrencyConflict =>
                     Conflict(new ResponseAPI(
                         409,
-                        "Concurrent modification detected")),
+                        "Gleichzeitige Änderung erkannt")),
 
                 _ => StatusCode(
                     500,
@@ -331,22 +331,22 @@ namespace Smartclean.API.Controllers.CleanCheck
                 CleaningLocationWriteResult.CompanyNotFound =>
                     NotFound(new ResponseAPI(
                         404,
-                        "Company not found")),
+                        "Unternehmen nicht gefunden")),
 
                 CleaningLocationWriteResult.LocationNotFound =>
                     NotFound(new ResponseAPI(
                         404,
-                        "Location not found")),
+                        "Standort nicht gefunden")),
 
                 CleaningLocationWriteResult.CompanyInactive =>
                     Conflict(new ResponseAPI(
                         409,
-                        "Company is inactive")),
+                        "Unternehmen ist inaktiv")),
 
                 CleaningLocationWriteResult.ConcurrencyConflict =>
                     Conflict(new ResponseAPI(
                         409,
-                        "Concurrent modification detected")),
+                        "Gleichzeitige Änderung erkannt")),
 
                 _ => StatusCode(
                     500,

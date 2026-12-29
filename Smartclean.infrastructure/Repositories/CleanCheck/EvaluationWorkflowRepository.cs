@@ -63,7 +63,8 @@ public sealed class EvaluationWorkflowRepository(AppDbContext db, TimeProvider c
         Sites(a).AnyAsync(x => x.CompanyId == companyId && x.Id == locationId, ct);
 
     private IQueryable<ContractLocation> Covered(EvaluationPeriod period) =>
-        db.ContractLocations.AsNoTracking().Where(x => x.Contract.Status != ContractStatus.Draft &&
+        db.ContractLocations.AsNoTracking().Where(x => (x.Contract.Status == ContractStatus.Active || x.Contract.ActualEndDate != null) &&
+            (x.Contract.ActualEndDate == null || (x.Contract.ActualEndDate >= period.Start && x.Contract.ActualEndDate >= x.StartDate && x.Contract.ActualEndDate >= x.Contract.StartDate)) &&
             x.StartDate <= period.End && (x.EndDate == null || x.EndDate >= period.Start) &&
             x.Contract.StartDate <= period.End && (x.Contract.EndDate == null || x.Contract.EndDate >= period.Start) &&
             (x.EndDate == null || x.Contract.StartDate <= x.EndDate) &&
@@ -193,9 +194,11 @@ public sealed class EvaluationWorkflowRepository(AppDbContext db, TimeProvider c
         try
         {
             if (!await IsCurrentActor(actor, ct)) return Forbidden();
-            if (!await HasSite(actor, companyId, locationId, ct)) return Missing();
             if (d.Publish is null || d.Revision < 1) return Invalid("Revision und Veröffentlichungsentscheidung erforderlich");
             if (d.Publish.Value && !Admin(actor)) return Forbidden();
+            // The author may withdraw consent even after their location grant was revoked.
+            // Permission for publication still requires an active location.
+            if (d.Publish.Value && !await HasSite(actor, companyId, locationId, ct)) return Missing();
             review = await At(companyId, locationId).SingleOrDefaultAsync(x => x.Id == evaluationId, ct);
             if (review is null || (!Admin(actor) && review.CustomerUserId != actor.UserId)) return Missing();
             if (review.Revision != d.Revision) return Conflict("Veraltete Revision");

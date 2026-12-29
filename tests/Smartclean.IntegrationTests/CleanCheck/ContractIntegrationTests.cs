@@ -152,6 +152,48 @@ public sealed class ContractIntegrationTests(PostgreSqlDatabaseFixture database)
         });
 
     [Fact]
+    public Task EffectiveContracts_OverlapRejectedAndAdjacentAllowed() => WithCompanies(async (a, _, la, _) =>
+    {
+        await using var db = Database.CreateDbContext();
+        var repo = new ContractRepository(db);
+        var first = Created(await repo.CreateAsync(a, Write(Number())));
+        var second = Created(await repo.CreateAsync(a, Write(Number())));
+        Created(await repo.AddLocationAsync(a, first, Link(la)));
+        Created(await repo.AddLocationAsync(a, second, Link(la)));
+        Assert.Equal(ContractOperationStatus.Success, (await repo.SetStatusAsync(a, first, ContractStatus.Active)).Status);
+        Assert.Equal(ContractOperationStatus.LocationContractOverlap, (await repo.SetStatusAsync(a, second, ContractStatus.Active)).Status);
+        var next = Created(await repo.CreateAsync(a, Write(Number(), End.AddDays(1), End.AddYears(1))));
+        Created(await repo.AddLocationAsync(a, next, Link(la, start: End.AddDays(1), end: End.AddYears(1))));
+        Assert.Equal(ContractOperationStatus.Success, (await repo.SetStatusAsync(a, next, ContractStatus.Active)).Status);
+        Assert.Equal(ContractOperationStatus.Success, (await repo.UpdateAsync(a, first, Write((await repo.GetByIdAsync(a, first))!.ContractNumber, end: End.AddYears(1)))).Status);
+        var firstLink = Assert.Single((await repo.GetLocationsAsync(a, first, 1, 20))!.Items);
+        Assert.Equal(ContractOperationStatus.LocationContractOverlap, (await repo.UpdateLocationAsync(a, first, firstLink.Id, Link(la, end: End.AddYears(1)))).Status);
+    });
+
+    [Fact]
+    public Task Termination_ActualDateAndNeverActivatedCancellation() => WithCompanies(async (a, _, la, _) =>
+    {
+        await using var db = Database.CreateDbContext();
+        var repo = new ContractRepository(db);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin")));
+        var start = today.AddDays(-20);
+        var last = today.AddDays(-2);
+        var id = Created(await repo.CreateAsync(a, Write(Number(), start, today.AddDays(20))));
+        Created(await repo.AddLocationAsync(a, id, Link(la, start: start, end: today.AddDays(20))));
+        Assert.Equal(ContractOperationStatus.Success, (await repo.SetStatusAsync(a, id, ContractStatus.Active)).Status);
+        Assert.Equal(ContractOperationStatus.InvalidData, (await repo.SetStatusAsync(a, id, ContractStatus.Terminated, actualEndDate: today.AddDays(1))).Status);
+        Assert.Equal(ContractOperationStatus.Success, (await repo.SetStatusAsync(a, id, ContractStatus.Terminated, actualEndDate: last)).Status);
+        Assert.Equal(last, (await repo.GetByIdAsync(a, id))!.ActualEndDate);
+        var cancelled = Created(await repo.CreateAsync(a, Write(Number(), start, today.AddDays(20))));
+        Created(await repo.AddLocationAsync(a, cancelled, Link(la, start: start, end: today.AddDays(20))));
+        Assert.Equal(ContractOperationStatus.Success, (await repo.SetStatusAsync(a, cancelled, ContractStatus.Terminated)).Status);
+        Assert.Null((await repo.GetByIdAsync(a, cancelled))!.ActualEndDate);
+        var successor = Created(await repo.CreateAsync(a, Write(Number(), last.AddDays(1), today.AddDays(20))));
+        Created(await repo.AddLocationAsync(a, successor, Link(la, start: last.AddDays(1), end: today.AddDays(20))));
+        Assert.Equal(ContractOperationStatus.Success, (await repo.SetStatusAsync(a, successor, ContractStatus.Active)).Status);
+    });
+
+    [Fact]
     public Task Lifecycle_OnlyAllowedTransitionsAndActiveLocations() =>
         WithCompanies(async (a, _, la, _) =>
         {

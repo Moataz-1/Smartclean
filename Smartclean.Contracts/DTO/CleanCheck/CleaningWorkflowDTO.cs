@@ -53,7 +53,7 @@ public sealed record DailyCleaningTaskDTO(int PlanItemId, int? CheckId, string A
     DateTime? CheckedAtUtc, int? CheckedByParticipantId);
 
 public sealed record CleaningParticipantDTO(int Id, string? EmployeeName, DateTime JoinedAtUtc,
-    DateTime? SignedAtUtc, bool IsOwnParticipation);
+    DateTime? SignedAtUtc, bool IsOwnParticipation, DateTime? ExcusedAtUtc = null, string? ExcuseReason = null);
 
 public sealed record DailyCleaningDTO(DateOnly WorkDate, int? PlanId, int? PlanVersion, TimeOnly? Deadline,
     bool ContractActive, bool CanStart, int? ExecutionId, DateTime? StartedAtUtc,
@@ -68,4 +68,9 @@ public sealed class CleaningCheckWriteDTO
 public sealed class CleaningSignatureDTO
 {
     [Required] public bool? Confirmed { get; set; }
+}
+
+public sealed class CleaningExcuseDTO
+{
+    [Required, StringLength(500, MinimumLength = 1)] public string Reason { get; set; } = "";
 }

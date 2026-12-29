@@ -1,4 +1,4 @@
-﻿using Smartclean.Contracts.Validation;
+using Smartclean.Contracts.Validation;
 using Smartclean.Domain.Enums;
 using System.ComponentModel.DataAnnotations;
 
@@ -24,7 +24,7 @@ namespace Smartclean.Contracts.DTO.CleanCheck
                 EndDate.Value < StartDate.Value)
             {
                 yield return new ValidationResult(
-                    "End date cannot be before start date.",
+                    "Enddatum darf nicht vor dem Startdatum liegen.",
                     new[] { nameof(EndDate) });
             }
         }
@@ -38,7 +38,8 @@ namespace Smartclean.Contracts.DTO.CleanCheck
         DateOnly? EndDate,
         string Currency,
         ContractStatus Status,
-        DateTime CreatedAtUtc
+        DateTime CreatedAtUtc,
+        DateOnly? ActualEndDate = null
     );
 
     public sealed record ContractListItemDTO(
@@ -49,7 +50,8 @@ namespace Smartclean.Contracts.DTO.CleanCheck
         DateOnly? EndDate,
         string Currency,
         ContractStatus Status,
-        int LocationCount
+        int LocationCount,
+        DateOnly? ActualEndDate = null
     );
 
     public sealed class SetContractStatusDTO
@@ -57,5 +59,7 @@ namespace Smartclean.Contracts.DTO.CleanCheck
         [Required]
         [EnumDataType(typeof(ContractStatus))]
         public ContractStatus? Status { get; set; }
+
+        public DateOnly? ActualEndDate { get; set; }
     }
 }

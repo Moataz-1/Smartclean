@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Smartclean.Application.Interfaces.CleanCheck;
 using Smartclean.Contracts.DTO.CleanCheck;
 using Smartclean.Contracts.Sharing.CleanCheck;
@@ -75,7 +75,8 @@ namespace Smartclean.infrastructure.Repositories.CleanCheck
                     x.EndDate,
                     x.Currency,
                     x.Status,
-                    x.ContractLocations.Count
+                    x.ContractLocations.Count,
+                    x.ActualEndDate
                 ))
                 .ToListAsync(cancellationToken);
 
@@ -102,7 +103,8 @@ namespace Smartclean.infrastructure.Repositories.CleanCheck
                     x.EndDate,
                     x.Currency,
                     x.Status,
-                    x.CreatedAtUtc
+                    x.CreatedAtUtc,
+                    x.ActualEndDate
                 ))
                 .SingleOrDefaultAsync(cancellationToken);
         }

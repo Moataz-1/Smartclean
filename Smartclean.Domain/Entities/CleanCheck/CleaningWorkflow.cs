@@ -53,6 +53,9 @@ public sealed class CleaningExecutionParticipant : BaseEntity
     public AppUser? EmployeeUser { get; set; }
     public DateTime JoinedAtUtc { get; set; }
     public DateTime? SignedAtUtc { get; set; }
+    public DateTime? ExcusedAtUtc { get; set; }
+    public string? ExcusedByUserId { get; set; }
+    public string? ExcuseReason { get; set; }
 }
 
 public sealed class CleaningExecutionCheck : BaseEntity

@@ -1,4 +1,4 @@
-﻿using Smartclean.Domain.Enums;
+using Smartclean.Domain.Enums;
 using System.ComponentModel.DataAnnotations;
 
 namespace Smartclean.Contracts.DTO.CleanCheck
@@ -14,7 +14,7 @@ namespace Smartclean.Contracts.DTO.CleanCheck
             if (Month.HasValue && Month.Value.Day != 1)
             {
                 yield return new ValidationResult(
-                    "Month must be the first day of a month.",
+                    "Das Datum muss der erste Tag eines Monats sein.",
                     new[] { nameof(Month) });
             }
         }

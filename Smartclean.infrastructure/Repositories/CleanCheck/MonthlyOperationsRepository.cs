@@ -75,10 +75,10 @@ public sealed class MonthlyOperationsRepository(AppDbContext db,TimeProvider clo
     {
         var end=month.AddMonths(1).AddDays(-1);
         var q=await db.ContractLocations.AsNoTracking().Where(x=>x.CompanyId==c && x.LocationId==l &&
-            x.Contract.Status!=ContractStatus.Draft && x.StartDate<=end && (x.EndDate==null || x.EndDate>=month) &&
+            (x.Contract.Status==ContractStatus.Active || x.Contract.ActualEndDate!=null) && x.StartDate<=end && (x.EndDate==null || x.EndDate>=month) &&
             x.Contract.StartDate<=end && (x.Contract.EndDate==null || x.Contract.EndDate>=month))
-            .Select(x=>new { x.StartDate,x.EndDate,ContractStart=x.Contract.StartDate,ContractEnd=x.Contract.EndDate }).ToListAsync(ct);
-        return q.Select(x=>new DateRange(Max(month,Max(x.StartDate,x.ContractStart)),Min(end,Min(x.EndDate??end,x.ContractEnd??end))))
+            .Select(x=>new { x.StartDate,x.EndDate,ContractStart=x.Contract.StartDate,ContractEnd=x.Contract.EndDate,ActualEnd=x.Contract.ActualEndDate }).ToListAsync(ct);
+        return q.Select(x=>new DateRange(Max(month,Max(x.StartDate,x.ContractStart)),Min(end,Min(x.EndDate??end,Min(x.ContractEnd??end,x.ActualEnd??end)))))
             .Where(x=>x.Start<=x.End).ToList();
     }
 
@@ -262,9 +262,10 @@ public sealed class MonthlyOperationsRepository(AppDbContext db,TimeProvider clo
         if(!Admin(a)||!await Current(a,ct)) return Forbidden();
         var finance=await db.ContractLocationMonths.AsNoTracking().Where(x=>x.Id==financeId && x.ContractLocation.CompanyId==c)
             .Select(x=>new { x.Id,x.ContractLocation.LocationId,x.ContractMonth.Month,x.ContractMonth.Status,
-                x.ContractLocation.StartDate,x.ContractLocation.EndDate,ContractStart=x.ContractLocation.Contract.StartDate,ContractEnd=x.ContractLocation.Contract.EndDate,
+                x.ContractLocation.StartDate,x.ContractLocation.EndDate,ContractStart=x.ContractLocation.Contract.StartDate,ContractEnd=x.ContractLocation.Contract.EndDate,ActualEnd=x.ContractLocation.Contract.ActualEndDate,ContractStatus=x.ContractLocation.Contract.Status,
                 Profit=x.RevenueNet-x.EmployeeCosts-x.EmployerCosts-x.MaterialCosts-x.TransportCosts-x.OtherAllocatedCosts }).SingleOrDefaultAsync(ct);
         if(finance==null) return Missing();
+        if(finance.ContractStatus!=ContractStatus.Active && finance.ActualEnd==null) return Conflict("Kein wirksamer Vertrag im Finanzmonat");
         if(finance.Status!=ContractMonthStatus.Closed || finance.Month>=new DateOnly(Today.Year,Today.Month,1)) return Conflict("Finanzmonat muss abgeschlossen sein");
         if(await db.MonthlyBonuses.AnyAsync(x=>x.FinanceId==financeId,ct)) return Conflict("Prämie bereits berechnet");
         var report=await db.SiteMonthlyReports.Where(x=>x.CompanyId==c && x.LocationId==finance.LocationId && x.Month==finance.Month)
@@ -272,7 +273,7 @@ public sealed class MonthlyOperationsRepository(AppDbContext db,TimeProvider clo
         if(report==null) return Conflict("Monatsbericht und Pflichtbewertung fehlen");
         var snapshot=JsonSerializer.Deserialize<MonthReportSnapshot>(report.SnapshotJson)!;
         var end=finance.Month.AddMonths(1).AddDays(-1);
-        var coverage=new DateRange(Max(finance.Month,Max(finance.StartDate,finance.ContractStart)),Min(end,Min(finance.EndDate??end,finance.ContractEnd??end)));
+        var coverage=new DateRange(Max(finance.Month,Max(finance.StartDate,finance.ContractStart)),Min(end,Min(finance.EndDate??end,Min(finance.ContractEnd??end,finance.ActualEnd??end))));
         var days=await Days(c,finance.LocationId,finance.Month,[coverage],ct);
         if(days.Count==0) return Conflict("Keine genehmigten fälligen Reinigungstage");
         var result=MonthlyBonusCalculator.Calculate(finance.Profit,snapshot.Stars,snapshot.Complaints.Count,days);

@@ -1,4 +1,4 @@
-﻿using Smartclean.Contracts.Validation;
+using Smartclean.Contracts.Validation;
 using System.ComponentModel.DataAnnotations;
 
 namespace Smartclean.Contracts.DTO.CleanCheck
@@ -42,7 +42,7 @@ namespace Smartclean.Contracts.DTO.CleanCheck
                  decimal.Round(area, 2) != area))
             {
                 yield return new ValidationResult(
-                    "Area must be positive, within the allowed range and have at most two decimal places.",
+                    "Fläche muss positiv sein, im gültigen Bereich liegen und höchstens zwei Dezimalstellen haben.",
                     new[] { nameof(AreaInSquareMeters) });
             }
         }

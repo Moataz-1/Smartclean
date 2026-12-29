@@ -128,9 +128,17 @@ public sealed class CleaningExecutionsController(ICleaningWorkflow workflow) : C
         Result(await workflow.CheckAsync(Actor, companyId, locationId, executionId, checkId, dto, ct));
 
     /// <summary>Reinigung persönlich bestätigen</summary>
-    /// <remarks>**Deutsch**: Nach Erledigung aller Aufgaben bestätigt jeder tatsächlich beigetretene Mitarbeiter persönlich mit confirmed=true. Benutzerkennung und Uhrzeit stammen vom Server. Die Reinigung endet erst nach allen Bestätigungen. Bei vereinbarter Endzeit wird die Pünktlichkeit ermittelt; ohne Endzeit bleibt completedOnTime leer. Keine qualifizierte elektronische Signatur.</remarks>
+    /// <remarks>**Deutsch**: Nach Erledigung aller Aufgaben bestätigt jeder tatsächlich beigetretene Mitarbeiter persönlich mit confirmed=true. Benutzerkennung und Uhrzeit stammen vom Server. Die Reinigung endet nach allen persönlichen Bestätigungen oder begründeter administrativer Entschuldigung fehlender Teilnehmer. Nachträgliche persönliche Bestätigung ist vor Archivierung bei weiterhin berechtigtem Standort möglich. Bei vereinbarter Endzeit wird die Pünktlichkeit ermittelt; ohne Endzeit bleibt completedOnTime leer. Keine qualifizierte elektronische Signatur.</remarks>
     [HttpPut("executions/{executionId:int:min(1)}/signature")]
     [Authorize(Roles = AppRoles.Employee)]
     public async Task<IActionResult> Sign(int companyId, int locationId, int executionId, [FromBody] CleaningSignatureDTO dto, CancellationToken ct) =>
         Result(await workflow.SignAsync(Actor, companyId, locationId, executionId, dto, ct));
+
+    /// <summary>Fehlende Mitarbeiterbestätigung begründet entschuldigen</summary>
+    /// <remarks>**Deutsch**: Administratoren dokumentieren eine fehlende Bestätigung mit Begründung. Es wird keine Unterschrift erzeugt und keine Prämie für den entschuldigten Teilnehmer berechnet. Mindestens ein Teilnehmer muss verbleiben. Archivierte Monate sind unveränderlich.</remarks>
+    [HttpPut("executions/{executionId:int:min(1)}/participants/{participantId:int:min(1)}/excuse")]
+    [Authorize(Roles = Administrators)]
+    public async Task<IActionResult> Excuse(int companyId, int locationId, int executionId, int participantId,
+        [FromBody] CleaningExcuseDTO dto, CancellationToken ct) =>
+        Result(await workflow.ExcuseAsync(Actor, companyId, locationId, executionId, participantId, dto, ct));
 }

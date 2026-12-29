@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Smartclean.API.Helper;
@@ -46,7 +46,7 @@ namespace Smartclean.API.Controllers.CleanCheck
             if (result is null)
             {
                 return NotFound(new ResponseAPI(
-                    404, "Company not found"));
+                    404, "Unternehmen nicht gefunden"));
             }
 
             return Ok(
@@ -75,7 +75,7 @@ namespace Smartclean.API.Controllers.CleanCheck
             if (contract is null)
             {
                 return NotFound(new ResponseAPI(
-                    404, "Contract not found"));
+                    404, "Vertrag nicht gefunden"));
             }
 
             return Ok(contract);
@@ -110,12 +110,12 @@ namespace Smartclean.API.Controllers.CleanCheck
                     {
                         id = contractId,
                         statusCode = 201,
-                        statusMessage = "Contract created successfully"
+                        statusMessage = "Vertrag erfolgreich erstellt"
                     });
             }
 
             return MapWriteResult(result,
-                "Contract created successfully");
+                "Vertrag erfolgreich erstellt");
         }
 
         /// <summary>Vertragsdetails bearbeiten</summary>
@@ -136,12 +136,12 @@ namespace Smartclean.API.Controllers.CleanCheck
                 cancellationToken);
 
             return MapWriteResult(result,
-                "Contract updated successfully");
+                "Vertrag erfolgreich aktualisiert");
         }
 
         /// <summary>Vertragsstatus ändern</summary>
         /// <remarks>
-        /// **Deutsch**: Ändert den Vertragsstatus gemäß den zulässigen Statusübergängen. Für die Aktivierung sind ein aktives Unternehmen und mindestens ein zugeordneter aktiver Reinigungsstandort erforderlich.
+        /// **Deutsch**: Ändert den Vertragsstatus gemäß den zulässigen Statusübergängen. Für die Aktivierung sind ein aktives Unternehmen und mindestens ein zugeordneter aktiver Reinigungsstandort erforderlich. Überschneidungen wirksamer Verträge sind unzulässig. Bei Kündigung ist actualEndDate der letzte tatsächliche Vertragstag (standardmäßig heute oder das frühere vereinbarte Ende). Ein nie aktivierter Entwurf hat kein tatsächliches Ende.
         /// </remarks>
         [HttpPut("{contractId:int}/status")]
         public async Task<IActionResult> SetStatus(
@@ -153,17 +153,18 @@ namespace Smartclean.API.Controllers.CleanCheck
             if (dto.Status is not { } status)
             {
                 return BadRequest(new ResponseAPI(
-                    400, "Contract status is required"));
+                    400, "Vertragsstatus erforderlich"));
             }
 
             var result = await _service.SetStatusAsync(
                 companyId,
                 contractId,
                 status,
-                cancellationToken);
+                cancellationToken,
+                dto.ActualEndDate);
 
             return MapWriteResult(result,
-                "Contract status updated successfully");
+                "Vertragsstatus erfolgreich aktualisiert");
         }
 
         /// <summary>Standorte eines Vertrags auflisten</summary>
@@ -188,7 +189,7 @@ namespace Smartclean.API.Controllers.CleanCheck
             if (result is null)
             {
                 return NotFound(new ResponseAPI(
-                    404, "Contract not found"));
+                    404, "Vertrag nicht gefunden"));
             }
 
             return Ok(new Pagination<ContractLocationDTO>(
@@ -226,12 +227,12 @@ namespace Smartclean.API.Controllers.CleanCheck
                 {
                     id = contractLocationId,
                     statusCode = 201,
-                    statusMessage = "Location assigned successfully"
+                    statusMessage = "Standort erfolgreich zugeordnet"
                 });
             }
 
             return MapWriteResult(result,
-                "Location assigned successfully");
+                "Standort erfolgreich zugeordnet");
         }
 
         /// <summary>Vertragsdaten eines zugeordneten Standorts bearbeiten</summary>
@@ -254,7 +255,7 @@ namespace Smartclean.API.Controllers.CleanCheck
                 cancellationToken);
 
             return MapWriteResult(result,
-                "Contract location updated successfully");
+                "Vertragsstandort erfolgreich aktualisiert");
         }
 
         /// <summary>Standort aus einem Vertragsentwurf entfernen</summary>
@@ -275,7 +276,7 @@ namespace Smartclean.API.Controllers.CleanCheck
                 cancellationToken);
 
             return MapWriteResult(result,
-                "Location removed from contract successfully");
+                "Standort erfolgreich aus Vertrag entfernt");
         }
 
         private IActionResult MapWriteResult(
@@ -289,67 +290,70 @@ namespace Smartclean.API.Controllers.CleanCheck
 
                 ContractOperationStatus.InvalidData =>
                     BadRequest(new ResponseAPI(
-                        400, "Invalid contract data")),
+                        400, "Ungültige Vertragsdaten")),
 
                 ContractOperationStatus.DatesOutsideContract =>
                     BadRequest(new ResponseAPI(
-                        400, "Location dates are outside the contract period")),
+                        400, "Standortlaufzeit liegt außerhalb der Vertragslaufzeit")),
 
                 ContractOperationStatus.CompanyNotFound =>
                     NotFound(new ResponseAPI(
-                        404, "Company not found")),
+                        404, "Unternehmen nicht gefunden")),
 
                 ContractOperationStatus.ContractNotFound =>
                     NotFound(new ResponseAPI(
-                        404, "Contract not found")),
+                        404, "Vertrag nicht gefunden")),
 
                 ContractOperationStatus.LocationNotFound =>
                     NotFound(new ResponseAPI(
-                        404, "Location not found")),
+                        404, "Standort nicht gefunden")),
 
                 ContractOperationStatus.ContractLocationNotFound =>
                     NotFound(new ResponseAPI(
-                        404, "Contract location not found")),
+                        404, "Vertragsstandort nicht gefunden")),
 
                 ContractOperationStatus.CompanyInactive =>
                     Conflict(new ResponseAPI(
-                        409, "Company is inactive")),
+                        409, "Unternehmen ist inaktiv")),
 
                 ContractOperationStatus.LocationInactive =>
                     Conflict(new ResponseAPI(
-                        409, "Location is inactive")),
+                        409, "Standort ist inaktiv")),
 
                 ContractOperationStatus.ContractNumberAlreadyExists =>
                     Conflict(new ResponseAPI(
-                        409, "Contract number already exists")),
+                        409, "Vertragsnummer existiert bereits")),
 
                 ContractOperationStatus.ContractNotEditable =>
                     Conflict(new ResponseAPI(
-                        409, "Contract cannot be edited")),
+                        409, "Vertrag kann nicht bearbeitet werden")),
 
                 ContractOperationStatus.ContractHasNoLocations =>
                     Conflict(new ResponseAPI(
-                        409, "Contract has no assigned locations")),
+                        409, "Vertrag hat keine zugeordneten Standorte")),
 
                 ContractOperationStatus.ContractHasFinancialHistory =>
                     Conflict(new ResponseAPI(
-                        409, "Contract has financial history")),
+                        409, "Vertrag hat Finanz- oder Reinigungshistorie")),
 
                 ContractOperationStatus.InvalidStatusTransition =>
                     Conflict(new ResponseAPI(
-                        409, "Invalid contract status transition")),
+                        409, "Unzulässiger Vertragsstatuswechsel")),
 
                 ContractOperationStatus.LocationAlreadyLinked =>
                     Conflict(new ResponseAPI(
-                        409, "Location is already assigned")),
+                        409, "Standort ist bereits zugeordnet")),
 
                 ContractOperationStatus.ContractLocationHasFinancialHistory =>
                     Conflict(new ResponseAPI(
-                        409, "Contract location has financial history")),
+                        409, "Vertragsstandort hat Finanzhistorie")),
+
+                ContractOperationStatus.LocationContractOverlap =>
+                    Conflict(new ResponseAPI(409, "Standort hat bereits einen wirksamen Vertrag im selben Zeitraum")),
 
                 ContractOperationStatus.ConcurrencyConflict =>
                     Conflict(new ResponseAPI(
-                        409, "Concurrent modification detected")),
+                        409, "Gleichzeitige Änderung erkannt")),
 
                 _ => StatusCode(500, new ResponseAPI(500))
             };

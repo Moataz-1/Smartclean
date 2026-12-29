@@ -237,6 +237,71 @@ public sealed class CleaningWorkflowIntegrationTests(PostgreSqlDatabaseFixture d
     });
 
     [Fact]
+    public Task MissingSignature_AdminExcusePreservesActualSignerAndPrivateReason() => WithScenario(async s =>
+    {
+        await using var db = Database.CreateDbContext();
+        var repo = new CleaningWorkflowRepository(db, s.Clock);
+        await Approved(repo, s, new TimeOnly(19, 0));
+        var run = Payload<DailyCleaningDTO>(await repo.StartAsync(s.Employee, s.Company, s.Location, default), 201);
+        var id = run.ExecutionId!.Value;
+        var joined = Payload<DailyCleaningDTO>(await repo.StartAsync(s.Second, s.Company, s.Location, default));
+        var second = joined.Participants.Single(p => p.IsOwnParticipation).Id;
+        foreach (var check in run.Items)
+            Payload<DailyCleaningDTO>(await repo.CheckAsync(s.Employee, s.Company, s.Location, id, check.CheckId!.Value, new() { IsDone = true }, default));
+        var signed = Payload<DailyCleaningDTO>(await repo.SignAsync(s.Employee, s.Company, s.Location, id, new() { Confirmed = true }, default));
+        Assert.Null(signed.CompletedAtUtc);
+        s.Clock.Now = s.Clock.Now.AddDays(1);
+        Assert.Equal(403, (await repo.ExcuseAsync(s.Customer, s.Company, s.Location, id, second, new() { Reason = "Fehlt" }, default)).StatusCode);
+        Assert.Equal(400, (await repo.ExcuseAsync(s.Admin, s.Company, s.Location, id, second, new() { Reason = "  " }, default)).StatusCode);
+        var complete = Payload<DailyCleaningDTO>(await repo.ExcuseAsync(s.Admin, s.Company, s.Location, id, second, new() { Reason = "Ausgeschieden" }, default));
+        Assert.Equal(signed.Participants.Single(p => p.IsOwnParticipation).SignedAtUtc, complete.CompletedAtUtc);
+        Assert.True(complete.CompletedOnTime);
+        var excused = complete.Participants.Single(p => p.Id == second);
+        Assert.Null(excused.SignedAtUtc);
+        Assert.NotNull(excused.ExcusedAtUtc);
+        Assert.Equal("Ausgeschieden", excused.ExcuseReason);
+        Assert.Equal(409, (await repo.SignAsync(s.Second, s.Company, s.Location, id, new() { Confirmed = true }, default)).StatusCode);
+        var customer = Payload<DailyCleaningDTO>(await repo.GetDailyAsync(s.Customer, s.Company, s.Location, Day, default));
+        Assert.Null(customer.Participants.Single(p => p.Id == second).ExcuseReason);
+    });
+
+    [Fact]
+    public Task LatePersonalSignature_UsesActualTimeAndNoFabricatedSignature() => WithScenario(async s =>
+    {
+        await using var db = Database.CreateDbContext();
+        var repo = new CleaningWorkflowRepository(db, s.Clock);
+        await Approved(repo, s, new TimeOnly(19, 0));
+        var run = Payload<DailyCleaningDTO>(await repo.StartAsync(s.Employee, s.Company, s.Location, default), 201);
+        var id = run.ExecutionId!.Value;
+        foreach (var check in run.Items)
+            Payload<DailyCleaningDTO>(await repo.CheckAsync(s.Employee, s.Company, s.Location, id, check.CheckId!.Value, new() { IsDone = true }, default));
+        Assert.Equal(409, (await repo.ExcuseAsync(s.Admin, s.Company, s.Location, id, run.Participants[0].Id, new() { Reason = "Fehlt" }, default)).StatusCode);
+        s.Clock.Now = s.Clock.Now.AddDays(1);
+        var done = Payload<DailyCleaningDTO>(await repo.SignAsync(s.Employee, s.Company, s.Location, id, new() { Confirmed = true }, default));
+        Assert.Equal(s.Clock.Now.UtcDateTime, done.CompletedAtUtc);
+        Assert.False(done.CompletedOnTime);
+    });
+
+    [Fact]
+    public Task EndedContract_CoverageStopsAfterActualDateAndDraftCancellationNeverCounts() => WithScenario(async s =>
+    {
+        await using var db = Database.CreateDbContext();
+        await db.Contracts.Where(x => x.CompanyId == s.Company).ExecuteUpdateAsync(set => set
+            .SetProperty(x => x.Status, ContractStatus.Terminated).SetProperty(x => x.ActualEndDate, Day.AddDays(5)));
+        s.Clock.Now = new(2027,3,1,12,0,0,TimeSpan.Zero);
+        var repo = new EvaluationWorkflowRepository(db, s.Clock);
+        var january = Json(await repo.ScheduleAsync(s.Customer, new() { Kind = EvaluationKind.Monthly, PeriodStart = new(2027,1,1) }, default));
+        Assert.Equal(1, january.GetProperty("totalCount").GetInt32());
+        var february = Json(await repo.ScheduleAsync(s.Customer, new() { Kind = EvaluationKind.Monthly, PeriodStart = new(2027,2,1) }, default));
+        Assert.Equal(0, february.GetProperty("totalCount").GetInt32());
+        var monthly = new MonthlyOperationsRepository(db, s.Clock, repo);
+        Assert.Equal(409, (await monthly.CreateReportAsync(s.Admin, s.Company, s.Location, new() { Month = new(2027,2,1) }, default)).StatusCode);
+        await db.Contracts.Where(x => x.CompanyId == s.Company).ExecuteUpdateAsync(set => set.SetProperty(x => x.ActualEndDate, (DateOnly?)null));
+        january = Json(await repo.ScheduleAsync(s.Customer, new() { Kind = EvaluationKind.Monthly, PeriodStart = new(2027,1,1) }, default));
+        Assert.Equal(0, january.GetProperty("totalCount").GetInt32());
+    });
+
+    [Fact]
     public Task MissingContract_AndUnassignedWorker_CannotExecute() => WithScenario(async s =>
     {
         await using var db = Database.CreateDbContext();
@@ -403,6 +468,9 @@ public sealed class CleaningWorkflowIntegrationTests(PostgreSqlDatabaseFixture d
         Assert.Equal("Öffentlicher Hinweis", publicRow.GetProperty("comment").GetString());
         Assert.DoesNotContain("Privater Hinweis", publicPage.GetRawText());
         Assert.Equal(409, (await repo.PublicationAsync(s.Admin, s.Company, s.Location, review.Id, publish, default)).StatusCode);
+        await db.CustomerLocationAccesses.Where(x => x.LocationId == s.Location).ExecuteDeleteAsync();
+        Assert.Equal(404, (await repo.PublicationAsync(s.Other, s.Company, s.Location, review.Id, new() { Publish = false, Revision = published.Revision }, default)).StatusCode);
+        Assert.Equal(404, (await repo.ListAsync(s.Customer, s.Company, s.Location, new(), default)).StatusCode);
         var hidden = Payload<EvaluationDTO>(await repo.PublicationAsync(s.Customer, s.Company, s.Location, review.Id,
             new() { Publish = false, Revision = published.Revision }, default));
         Assert.Equal(ReviewPublication.Hidden, hidden.Publication);

@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace Smartclean.Contracts.DTO.CleanCheck
 {
@@ -44,7 +44,7 @@ namespace Smartclean.Contracts.DTO.CleanCheck
                      decimal.Round(amount, 2) != amount))
                 {
                     yield return new ValidationResult(
-                        "Amount must be non-negative, within the allowed range and have at most two decimal places.",
+                        "Betrag muss nichtnegativ sein, im gültigen Bereich liegen und höchstens zwei Dezimalstellen haben.",
                         new[] { item.Name });
                 }
             }
