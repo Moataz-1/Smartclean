@@ -1,4 +1,4 @@
-﻿
+
 using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
@@ -46,6 +46,9 @@ namespace Smartclean.infrastructure.Services
                 MailboxAddress.Parse(emailDTO.To));
 
             message.Subject = emailDTO.Subject;
+            if (!string.IsNullOrWhiteSpace(emailDTO.InReplyTo) &&
+                !emailDTO.InReplyTo.Contains('\r') && !emailDTO.InReplyTo.Contains('\n'))
+                message.InReplyTo = emailDTO.InReplyTo;
 
             if (emailDTO.AttachmentBytes is { Length: > 0 } pdf &&
                 !string.IsNullOrWhiteSpace(emailDTO.AttachmentName))
@@ -56,7 +59,7 @@ namespace Smartclean.infrastructure.Services
             }
             else
             {
-                message.Body = new TextPart("html") { Text = emailDTO.Content };
+                message.Body = new TextPart(emailDTO.IsPlainText ? "plain" : "html") { Text = emailDTO.Content };
             }
 
             using var timeout =

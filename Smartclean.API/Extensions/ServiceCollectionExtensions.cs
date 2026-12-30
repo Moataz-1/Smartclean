@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.FileProviders;
@@ -96,6 +96,7 @@ public static class ServiceCollectionExtensions
         services.AddSmartcleanRateLimiting();
         services.AddSmartcleanObservability(configuration);
         services.AddHostedService<EmailBackgroundService>();
+        services.AddHostedService<EmailAgentBackgroundService>();
         services.AddHostedService<ImageCleanupBackgroundService>();
         services.AddHealthChecks()
         .AddCheck<PostgreSqlHealthCheck>(

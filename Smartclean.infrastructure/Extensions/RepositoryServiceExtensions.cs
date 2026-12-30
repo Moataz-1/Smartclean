@@ -6,6 +6,8 @@ using Smartclean.Application.Services.CleanCheck;
 using Smartclean.infrastructure.Repositories;
 using Smartclean.infrastructure.Repositories.CleanCheck;
 using Smartclean.infrastructure.Services;
+using Smartclean.infrastructure.Services.EmailAgent;
+using Smartclean.Application.Interfaces.EmailAgent;
 
 namespace Smartclean.infrastructure.Extensions;
 
@@ -40,6 +42,12 @@ public static class RepositoryServiceExtensions
         services.AddScoped<IEmployeeAssignmentRepository, EmployeeAssignmentRepository>();
         services.AddScoped<IEmployeeAssignmentService, EmployeeAssignmentService>();
         services.AddSingleton(TimeProvider.System);
+        services.AddScoped<AgentProtection>();
+        services.AddScoped<InboxSynchronizer>();
+        services.AddScoped<AgentWorkflow>();
+        services.AddScoped<ILocalPdfExtractor, LocalPdfExtractor>();
+        services.AddHttpClient<IEmailAnalysisProvider, CloudEmailAnalysisProvider>()
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services.AddScoped<IContractFinanceWorkflow, ContractFinanceRepository>();
         services.AddScoped<ICleaningWorkflow, CleaningWorkflowRepository>();
         services.AddScoped<IEvaluationWorkflow, EvaluationWorkflowRepository>();

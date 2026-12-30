@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Smartclean.Domain.Entities;
 using Smartclean.Domain.Entities.CleanCheck;
+using Smartclean.Domain.Entities.EmailAgent;
 using Smartclean.Domain.Entities.Product;
 using System.Reflection;
 
@@ -55,6 +56,11 @@ namespace Smartclean.infrastructure.Data
         public DbSet<MonthlyBonus> MonthlyBonuses { get; set; }
         public DbSet<MonthlyBonusShare> MonthlyBonusShares { get; set; }
         public DbSet<CleanCheckNotification> CleanCheckNotifications { get; set; }
+
+        public DbSet<MailboxCheckpoint> MailboxCheckpoints { get; set; }
+        public DbSet<AgentMessage> AgentMessages { get; set; }
+        public DbSet<AgentAttachment> AgentAttachments { get; set; }
+        public DbSet<AgentDailyQuota> AgentDailyQuotas { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

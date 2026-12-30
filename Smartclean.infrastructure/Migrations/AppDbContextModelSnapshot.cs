@@ -1685,6 +1685,160 @@ namespace Smartclean.infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Smartclean.Domain.Entities.EmailAgent.MailboxCheckpoint", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("InitializedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("LastUid")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("UidValidity")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("MailboxCheckpoints", "emailagent");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.EmailAgent.AgentDailyQuota", b =>
+                {
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Requests")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Day");
+
+                    b.ToTable("DailyQuota", "emailagent");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.EmailAgent.AgentMessage", b =>
+                {
+                    b.Property<byte[]>("ApprovedInput")
+                        .HasColumnType("bytea");
+
+                    b.Property<int>("Category")
+                        .HasColumnType("integer");
+
+                    b.Property<byte[]>("Draft")
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateOnly?>("ExplicitDueDate")
+                        .HasColumnType("date");
+
+                    b.Property<byte[]>("Header")
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsRead")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("MailboxId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<byte[]>("Original")
+                        .HasColumnType("bytea");
+
+                    b.Property<byte[]>("Preview")
+                        .HasColumnType("bytea");
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("ReceivedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool?>("ReplyRequired")
+                        .HasColumnType("boolean");
+
+                    b.Property<byte[]>("Result")
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("ReviewedBy")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("SentAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SentBy")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Stage")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("Uid")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("UidValidity")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MailboxId", "UidValidity", "Uid")
+                        .IsUnique();
+
+                    b.HasIndex("Stage", "UpdatedAtUtc");
+
+                    b.HasIndex("ReceivedAtUtc", "Id");
+
+                    b.HasIndex("Category", "ReceivedAtUtc", "Id");
+
+                    b.HasIndex("ExplicitDueDate", "Id");
+
+                    b.ToTable("Messages", "emailagent");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.EmailAgent.AgentAttachment", b =>
+                {
+                    b.Property<byte[]>("Content")
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("Metadata")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<int>("Size")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MessageId");
+
+                    b.ToTable("Attachments", "emailagent");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole", null)
@@ -2333,6 +2487,31 @@ namespace Smartclean.infrastructure.Migrations
             modelBuilder.Entity("Smartclean.Domain.Entities.CleanCheck.MonthlyBonus", b =>
                 {
                     b.Navigation("Shares");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.EmailAgent.AgentMessage", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.EmailAgent.MailboxCheckpoint", null)
+                        .WithMany()
+                        .HasForeignKey("MailboxId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.EmailAgent.AgentAttachment", b =>
+                {
+                    b.HasOne("Smartclean.Domain.Entities.EmailAgent.AgentMessage", "Message")
+                        .WithMany("Attachments")
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+                });
+
+            modelBuilder.Entity("Smartclean.Domain.Entities.EmailAgent.AgentMessage", b =>
+                {
+                    b.Navigation("Attachments");
                 });
 
 #pragma warning restore 612, 618

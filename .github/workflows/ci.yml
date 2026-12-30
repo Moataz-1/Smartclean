@@ -8,6 +8,7 @@ on:
       - task-25-redis-jobs-reliability
       - task-26-persistent-storage
       - 'cc-*'
+      - 'ai-email-agent*'
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -98,7 +99,28 @@ jobs:
           docker exec smartclean-t21-redis redis-cli ping | grep -qx PONG
           if [[ "$SCENARIO" == quality ]]; then
             git show --format= --check HEAD
+            dotnet --info
             dotnet restore Smartclean.sln
+            dotnet package list Smartclean.sln --deprecated --include-transitive --format json > "$RUNNER_TEMP/smartclean-ci-results/deprecated-packages.json"
+            dotnet package list Smartclean.sln --outdated --format json > "$RUNNER_TEMP/smartclean-ci-results/outdated-packages.json"
+            python3 - "$RUNNER_TEMP/smartclean-ci-results/deprecated-packages.json" <<'PYDEPRECATED'
+          import json, sys
+          report = json.load(open(sys.argv[1]))
+          deprecated = [(p.get("path"), pkg.get("id"), pkg.get("deprecation", pkg.get("deprecationReasons")))
+                        for p in report.get("projects", []) for f in p.get("frameworks", [])
+                        for group in ("topLevelPackages", "transitivePackages") for pkg in f.get(group, [])]
+          if deprecated:
+              raise SystemExit("Deprecated packages: " + str(deprecated))
+          print("PASS: no deprecated dependencies reported.")
+          PYDEPRECATED
+            python3 - "$RUNNER_TEMP/smartclean-ci-results/outdated-packages.json" <<'PYOUTDATED'
+          import json, sys
+          report = json.load(open(sys.argv[1]))
+          for p in report.get("projects", []):
+              for f in p.get("frameworks", []):
+                  for pkg in f.get("topLevelPackages", []):
+                      print(pkg.get("id"), pkg.get("resolvedVersion"), "->", pkg.get("latestVersion"))
+          PYOUTDATED
             dotnet build Smartclean.sln --configuration Release --no-restore -warnaserror
             mkdir -p "$RUNNER_TEMP/trx"
             dotnet test Smartclean.sln --configuration Release --no-build --logger 'console;verbosity=normal' --logger trx --results-directory "$RUNNER_TEMP/trx"
@@ -114,7 +136,7 @@ jobs:
               if failed or passed != total:
                   raise SystemExit("Tests failed or were skipped")
               summaries.append((total, passed))
-          if len(summaries) != 2 or sum(x[0] for x in summaries) < 248 or min(x[0] for x in summaries) < 82 or max(x[0] for x in summaries) < 166:
+          if len(summaries) != 2 or sum(x[0] for x in summaries) < 256 or min(x[0] for x in summaries) < 82 or max(x[0] for x in summaries) < 166:
               raise SystemExit("Regression suite missing tests")
           print(f"PASS: {sum(x[1] for x in summaries)} tests in {len(summaries)} test projects")
           PY
