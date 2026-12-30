@@ -44,11 +44,13 @@ Stand 30.12.2026: Repository verwendet .NET 10 LTS, Microsoft-Pakete 10.0.16, SD
 
 ## Korrekturen zur CI-Validierung (31.12.2026)
 
-- xUnit.net v3 (Paket `xunit.v3` 4.0.4), VSTest-Adapter 4.0.2 und Test SDK 18.13.0; Testprojekte ausführbar, asynchrone Fixtures mit `ValueTask`. Der bestehende TRX-Qualitätscheck und die Mindestzahl der Tests bleiben bestehen. Die optionale Analyzer-Patch-Diagnose läuft ausschließlich nach einem fehlgeschlagenen Build und kann die CI nicht grün machen.
+- xUnit.net v3 (Paket `xunit.v3.mtp-v2` 4.0.4) mit Microsoft Testing Platform und TRX-Erweiterung 2.5.3. Testprojekte ausführbar, asynchrone Fixtures mit `ValueTask`. .NET 10 wählt MTP in `global.json`; VSTest-Adapter und Test SDK wurden entfernt, da der bisherige VSTest-Aufruf im Runner nicht mehr unterstützt wird. Der bestehende TRX-Qualitätscheck und die Mindestzahl der Tests bleiben bestehen. Die optionale Analyzer-Patch-Diagnose läuft ausschließlich nach einem fehlgeschlagenen Build und kann die CI nicht grün machen.
 - NuGet-Bericht des vorherigen CI-Laufs: MailKit/MimeKit 5.2.1, IdentityModel/JWT 8.26.0, StackExchange.Redis 3.6.0 aktualisiert. .NET 10 LTS und zugehörige EF Core/Npgsql-Versionen bewusst beibehalten; Swashbuckle 9.0.6 vorerst beibehalten (OpenAPI-v2-Migration der Filter und Generatorverträge ist eine separate Breaking-Change-Aufgabe). Keine Unterdrückung von Deprecation-/Vulnerability-Prüfungen.
 - Offizielle GitHub Actions auf checkout v7, setup-dotnet v6 und upload-artifact v7 aktualisiert. PDF-Seitenzahl ohne awk/Alternatives-Symlink verarbeitet; Sandbox-, Ressourcen- und Seitenlimits bleiben bestehen. Smoke-Test um ungültige und übergroße Dokumente erweitert.
 - Die erste v3-Kompilierung meldete 187 xUnit1051-Stellen. Die von CI erzeugten Änderungen wurden geprüft und übernommen; Test-Cancellation-Tokens werden weitergereicht, `finally`-Bereinigungen verwenden ein separates, begrenztes Zeitbudget. Ein älterer Latin-1-Quelltext wurde ohne Änderung des deutschen Testwerts in UTF-8 normalisiert.
 - Die Änderungen gelten erst nach erfolgreichen GitHub-Actions-Läufen als verifiziert; echte Mail-/KI-/SMTP-Anbindung bleibt separat deaktiviert und ungetestet.
+
+Lokale Ausführung: `dotnet test --solution Smartclean.sln --configuration Release` (einzelnes Projekt: `dotnet test --project tests/Smartclean.UnitTests/Smartclean.UnitTests.csproj --configuration Release`). Die CI prüft weiterhin beide TRX-Berichte, exakte Erfolgszahlen ohne übersprungene Tests und unveränderte Mindestanzahlen; die MTP-eigene Mindestanzahl ist zusätzlich aktiv.
 
 ## Vor Produktionsaktivierung und Mobile-Release (offene Freigabepunkte)
 

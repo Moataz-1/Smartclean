@@ -87,7 +87,7 @@ jobs:
           docker exec smartclean-t21-pg pg_isready -U smartclean_perf_test -d smartclean_performance_test
           docker exec smartclean-t21-redis redis-cli ping | grep -qx PONG
           if [[ "$SCENARIO" == regression ]]; then
-            dotnet test Smartclean.sln --configuration Release --logger 'console;verbosity=normal' | tee "$RUNNER_TEMP/task22-results/regression.txt"
+            dotnet test --solution Smartclean.sln --configuration Release -- --zero-tests-policy strict | tee "$RUNNER_TEMP/task22-results/regression.txt"
             dotnet list Smartclean.sln package --vulnerable --include-transitive --format json > "$RUNNER_TEMP/task22-results/dependencies.json"
             python3 - "$RUNNER_TEMP/task22-results/dependencies.json" <<'PY'
           import json, sys
