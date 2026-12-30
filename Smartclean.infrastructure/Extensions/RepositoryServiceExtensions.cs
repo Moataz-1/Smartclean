@@ -43,6 +43,7 @@ public static class RepositoryServiceExtensions
         services.AddScoped<IEmployeeAssignmentService, EmployeeAssignmentService>();
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<AgentProtection>();
+        services.AddScoped<IInboxSource, GmailInboxSource>();
         services.AddScoped<InboxSynchronizer>();
         services.AddScoped<AgentWorkflow>();
         services.AddScoped<ILocalPdfExtractor, LocalPdfExtractor>();

@@ -1,7 +1,3 @@
-using MailKit;
-using MailKit.Net.Imap;
-using MailKit.Search;
-using MailKit.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using MimeKit;
@@ -13,7 +9,7 @@ using System.Text;
 
 namespace Smartclean.infrastructure.Services.EmailAgent;
 
-public sealed class InboxSynchronizer(AppDbContext db, IConfiguration config, AgentProtection protection, TimeProvider clock)
+public sealed class InboxSynchronizer(AppDbContext db, IConfiguration config, AgentProtection protection, TimeProvider clock, IInboxSource source)
 {
     internal const int MaxMessageBytes = 12 * 1024 * 1024;
     internal const int MaxPdfBytes = 5 * 1024 * 1024;
@@ -30,12 +26,8 @@ public sealed class InboxSynchronizer(AppDbContext db, IConfiguration config, Ag
         // Only one replica may advance the cursor. The transaction is bounded by the timeout.
         if (!await db.Database.SqlQuery<bool>($"SELECT pg_try_advisory_xact_lock(738241906) AS \"Value\"").SingleAsync(ct))
             return;
-        using var client = new ImapClient { Timeout = 15000 };
-        await client.ConnectAsync("imap.gmail.com", 993, SecureSocketOptions.SslOnConnect, ct);
-        await client.AuthenticateAsync(email, password, ct);
-        var inbox = client.Inbox;
-        await inbox.OpenAsync(FolderAccess.ReadOnly, ct);
-        var next = inbox.UidNext ?? throw new InvalidOperationException("UIDNEXT unavailable.");
+        await using var inbox = await source.OpenAsync(email, password, ct);
+        var next = inbox.NextUid;
         var cursor = await db.MailboxCheckpoints.SingleOrDefaultAsync(x => x.Id == mailboxId, ct);
         if (cursor is null)
         {
@@ -43,33 +35,31 @@ public sealed class InboxSynchronizer(AppDbContext db, IConfiguration config, Ag
             db.MailboxCheckpoints.Add(new MailboxCheckpoint
             {
                 Id = mailboxId, UidValidity = inbox.UidValidity,
-                LastUid = MailboxCursorLogic.InitialCheckpoint(next.Id), InitializedAtUtc = clock.GetUtcNow().UtcDateTime
+                LastUid = MailboxCursorLogic.InitialCheckpoint(next), InitializedAtUtc = clock.GetUtcNow().UtcDateTime
             });
         }
         else
         {
             if (cursor.UidValidity != inbox.UidValidity)
                 throw new InvalidOperationException("Mailbox identity changed; operator review required.");
-            if (next.Id > cursor.LastUid + 1 && cursor.LastUid < uint.MaxValue)
+            if (next > cursor.LastUid + 1 && cursor.LastUid < uint.MaxValue)
             {
-                var upper = MailboxCursorLogic.WindowEnd(cursor.LastUid, next.Id);
-                var range = new UniqueIdRange(new UniqueId(checked((uint)(cursor.LastUid + 1))), new UniqueId(checked((uint)upper)));
-                var uids = (await inbox.SearchAsync(SearchQuery.Uids(range), ct))
-                    .Where(x => x.Id > cursor.LastUid && x.Id <= upper).OrderBy(x => x.Id).Take(5).ToArray();
+                var upper = MailboxCursorLogic.WindowEnd(cursor.LastUid, next);
+                var uids = (await inbox.SearchAsync(checked((uint)(cursor.LastUid + 1)), checked((uint)upper), ct))
+                    .Where(x => x > cursor.LastUid && x <= upper).Distinct().Order().Take(5).ToArray();
                 if (uids.Length == 0) cursor.LastUid = upper;
                 if (uids.Length > 0)
                 {
-                    var summaries = await inbox.FetchAsync(uids, new FetchRequest(MessageSummaryItems.UniqueId |
-                        MessageSummaryItems.Size | MessageSummaryItems.InternalDate), ct);
+                    var summaries = await inbox.SummariesAsync(uids, ct);
                     foreach (var uid in uids)
                     {
-                        var summary = summaries.SingleOrDefault(x => x.UniqueId == uid);
+                        var summary = summaries.SingleOrDefault(x => x.Uid == uid);
                         // If a message disappears mid-sync, stop; do not jump over an unprocessed ID.
                         if (summary is null) break;
                         var m = new AgentMessage
                         {
                             Id = Guid.NewGuid(), MailboxId = mailboxId, UidValidity = cursor.UidValidity,
-                            Uid = uid.Id, ReceivedAtUtc = summary.InternalDate?.UtcDateTime ?? clock.GetUtcNow().UtcDateTime,
+                            Uid = uid, ReceivedAtUtc = summary.InternalDate?.UtcDateTime ?? clock.GetUtcNow().UtcDateTime,
                             UpdatedAtUtc = clock.GetUtcNow().UtcDateTime, Stage = AgentStage.Received
                         };
                         if (summary.Size is null || summary.Size > MaxMessageBytes)
@@ -79,11 +69,11 @@ public sealed class InboxSynchronizer(AppDbContext db, IConfiguration config, Ag
                         }
                         else
                         {
-                            var message = await inbox.GetMessageAsync(uid, ct);
+                            var message = await inbox.ReadAsync(uid, ct);
                             Capture(m, message);
                         }
                         db.AgentMessages.Add(m);
-                        cursor.LastUid = uid.Id;
+                        cursor.LastUid = uid;
                     }
                 }
             }

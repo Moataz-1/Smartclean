@@ -53,6 +53,7 @@ public sealed class AgentWorkflow(AppDbContext db, AgentProtection protection, I
 
     public async Task<(string Name, byte[] Content)?> DownloadAsync(Guid id, Guid attachmentId, CancellationToken ct)
     {
+        if (!config.GetValue<bool>("EmailAgent:AttachmentDownloadsEnabled")) return null;
         var a = await db.AgentAttachments.AsNoTracking().SingleOrDefaultAsync(x => x.MessageId == id &&
             x.Id == attachmentId && x.Content != null, ct);
         if (a?.Content is null) return null;
@@ -92,6 +93,17 @@ public sealed class AgentWorkflow(AppDbContext db, AgentProtection protection, I
                 .SetProperty(x => x.ErrorCode, (string?)null), ct) == 1;
     }
 
+    public async Task<bool> ReprepareAsync(Guid id, int revision, CancellationToken ct)
+    {
+        var now = Now;
+        return await db.AgentMessages.Where(x => x.Id == id && x.Revision == revision && x.Original != null &&
+            (x.Stage == AgentStage.ReviewRequired || x.Stage == AgentStage.AnalysisFailed))
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Stage, AgentStage.Received)
+                .SetProperty(x => x.Preview, (byte[]?)null).SetProperty(x => x.ApprovedInput, (byte[]?)null)
+                .SetProperty(x => x.ReviewedBy, (string?)null).SetProperty(x => x.ErrorCode, (string?)null)
+                .SetProperty(x => x.Revision, x => x.Revision + 1).SetProperty(x => x.UpdatedAtUtc, now), ct) == 1;
+    }
+
     public async Task<bool> EditDraftAsync(Guid id, ReviseDraftInput input, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(input.Subject) || string.IsNullOrWhiteSpace(input.Text) ||
@@ -108,11 +120,11 @@ public sealed class AgentWorkflow(AppDbContext db, AgentProtection protection, I
         if (!input.ConfirmSend || !config.GetValue<bool>("EmailAgent:SendingEnabled")) return false;
         var m = await db.AgentMessages.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.Stage == AgentStage.Analyzed &&
             x.Revision == input.Revision, ct);
-        if (m?.Draft is null || m.Original is null) return false;
+        if (m is null || m.Draft is null || m.Original is null) return false;
         var original = protection.Open<OriginalMail>(id, "original", m.Original);
         var draft = protection.Open<DraftMail>(id, "draft", m.Draft);
         var from = config["EmailSettings:From"];
-        if (!MailboxAddress.TryParse(original.SenderAddress, out var address) ||
+        if (!MailboxAddress.TryParse(original.SenderAddress, out var address) || address is null ||
             !string.Equals(address.Address, input.Recipient, StringComparison.OrdinalIgnoreCase) ||
             string.IsNullOrWhiteSpace(from) || !string.Equals(from, config["Gmail:Email"], StringComparison.OrdinalIgnoreCase) ||
             string.IsNullOrWhiteSpace(draft.Subject) || string.IsNullOrWhiteSpace(draft.Text) ||

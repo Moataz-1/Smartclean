@@ -84,6 +84,16 @@ public sealed class EmailAgentController(AgentWorkflow workflow, UserManager<App
         return await workflow.ApproveAsync(id, input, actor, ct) ? Accepted() : Conflict(new { message = "Freigabe nicht möglich; Text, Konfiguration und Revision prüfen." });
     }
 
+    /// <summary>Datenschutzprüfung erneut vorbereiten</summary>
+    /// <remarks>**Deutsch**: Startet nach Korrektur der lokalen Konfiguration die Dokument- und Datenschutzvorbereitung erneut. Verwirft die alte Freigabe und sendet nichts an die KI.</remarks>
+    [HttpPost("messages/{id:guid}/reprepare")]
+    public async Task<IActionResult> Reprepare(Guid id, MailRevision input, CancellationToken ct)
+    {
+        if (await ActorAsync() is null) return Forbid();
+        if (!Enabled) return StatusCode(503);
+        return await workflow.ReprepareAsync(id, input.Revision, ct) ? Accepted() : Conflict();
+    }
+
     /// <summary>Antwortentwurf bearbeiten</summary>
     /// <remarks>**Deutsch**: Speichert Betreff und reinen Nachrichtentext mit Revisionsprüfung. Versendet keine E-Mail.</remarks>
     [HttpPut("messages/{id:guid}/draft")]
