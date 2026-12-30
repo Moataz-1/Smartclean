@@ -24,7 +24,7 @@ public sealed class RealRedisFixture : IAsyncLifetime
         ?? throw new InvalidOperationException(
             "The real Redis test fixture has not been initialized.");
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         var connectionString = Environment.GetEnvironmentVariable(
             ConnectionStringEnvironmentVariable);
@@ -67,7 +67,7 @@ public sealed class RealRedisFixture : IAsyncLifetime
         return (int)result == 1;
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_connection is not null)
         {

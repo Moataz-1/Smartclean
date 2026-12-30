@@ -13,9 +13,9 @@ public sealed class EmailServiceSmtpIntegrationTests : IAsyncLifetime
 {
     private readonly LocalSmtpServerFixture server = new();
 
-    public Task InitializeAsync() => server.InitializeAsync();
+    public ValueTask InitializeAsync() => server.InitializeAsync();
 
-    public Task DisposeAsync() => server.DisposeAsync();
+    public ValueTask DisposeAsync() => server.DisposeAsync();
 
     [Fact]
     public async Task SendEmail_UsesTlsAuthenticationAndReceivesSmtpAcceptance()

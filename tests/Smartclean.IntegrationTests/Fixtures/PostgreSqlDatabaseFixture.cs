@@ -17,7 +17,7 @@ public sealed class PostgreSqlDatabaseFixture : IAsyncLifetime
 {
     private DbContextOptions<AppDbContext>? _options;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         var connectionString =
             IntegrationTestConfiguration.GetPostgreSqlTestConnectionString();
@@ -55,7 +55,7 @@ public sealed class PostgreSqlDatabaseFixture : IAsyncLifetime
         await context.EmailJobs.ExecuteDeleteAsync();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_options is null)
         {

@@ -26,11 +26,11 @@ jobs:
       matrix:
         scenario: [quality, http, telemetry, database, reliability, storage, swagger]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 2
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
       - name: Validate on isolated local services
@@ -121,7 +121,13 @@ jobs:
                   for pkg in f.get("topLevelPackages", []):
                       print(pkg.get("id"), pkg.get("resolvedVersion"), "->", pkg.get("latestVersion"))
           PYOUTDATED
-            dotnet build Smartclean.sln --configuration Release --no-restore -warnaserror
+            if ! dotnet build Smartclean.sln --configuration Release --no-restore -warnaserror; then
+              # Collect an optional reviewable xUnit-v3 cancellation migration patch only
+              # after a failed build; never run/publish tests from a modified checkout.
+              dotnet format analyzers Smartclean.sln --no-restore --diagnostics xUnit1051 --severity warn --include tests/ || true
+              git diff -- tests/ > "$RUNNER_TEMP/smartclean-ci-results/xunit-cancellation-review.patch"
+              exit 1
+            fi
             mkdir -p "$RUNNER_TEMP/trx"
             dotnet test Smartclean.sln --configuration Release --no-build --logger 'console;verbosity=normal' --logger trx --results-directory "$RUNNER_TEMP/trx"
             python3 - "$RUNNER_TEMP/trx" <<'PY' | tee "$RUNNER_TEMP/smartclean-ci-results/test-summary.txt"
@@ -330,7 +336,7 @@ jobs:
           expect_status 200 '/health/ready' 'PostgreSQL recovery'
           python3 tests/observability/verify_export.py "$RUNNER_TEMP/otlp" | tee -a "$RUNNER_TEMP/smartclean-ci-results/telemetry.txt"
           # The raw payloads and server logs are not uploaded.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: smartclean-ci-${{ matrix.scenario }}

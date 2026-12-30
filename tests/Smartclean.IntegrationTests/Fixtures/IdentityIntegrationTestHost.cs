@@ -104,7 +104,7 @@ public abstract class PostgreSqlIntegrationTestBase : IAsyncLifetime
         _services = services.BuildServiceProvider(validateScopes: true);
     }
 
-    public virtual async Task InitializeAsync()
+    public virtual async ValueTask InitializeAsync()
     {
         await Database.ResetEmailJobsAsync();
 
@@ -133,7 +133,7 @@ public abstract class PostgreSqlIntegrationTestBase : IAsyncLifetime
         }
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         using var scope = _services.CreateScope();
         var userManager = scope.ServiceProvider

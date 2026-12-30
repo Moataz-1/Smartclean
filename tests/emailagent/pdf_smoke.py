@@ -1,5 +1,4 @@
 """Synthetic fixture only: verify PDF text and scan OCR via the configured isolated wrapper."""
-import os
 import pathlib
 import subprocess
 import sys
@@ -50,3 +49,15 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([str(wrapper), str(source), str(output)], check=True, timeout=70)
     assert "450" in output.read_text()
     print("PASS: text layer and raster-only PDF OCR using synthetic fixture.")
+
+    # Reject malformed documents and documents exceeding the configured page limit.
+    oversized = pdf([root,
+        b"<< /Type /Pages /Kids [" + b" ".join(f"{n} 0 R".encode() for n in range(3, 16)) + b"] /Count 13 >>",
+        *[b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] >>" for _ in range(13)]])
+    for invalid in (b"%PDF-1.4\nnot a PDF", oversized):
+        source.write_bytes(invalid)
+        output.unlink(missing_ok=True)
+        result = subprocess.run([str(wrapper), str(source), str(output)], check=False, timeout=70)
+        assert result.returncode != 0, "Invalid or oversized document accepted"
+        assert not output.exists(), "Rejected document left partial output"
+    print("PASS: malformed and oversized PDFs rejected by the isolated wrapper.")

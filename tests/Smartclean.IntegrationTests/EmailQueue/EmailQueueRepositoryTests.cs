@@ -16,9 +16,9 @@ public sealed class EmailQueueRepositoryTests : IAsyncLifetime
         _fixture = fixture;
     }
 
-    public Task InitializeAsync() => _fixture.ResetEmailJobsAsync();
+    public ValueTask InitializeAsync() => new(_fixture.ResetEmailJobsAsync());
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Theory]
     [InlineData(EmailJobType.PasswordReset)]

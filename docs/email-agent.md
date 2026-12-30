@@ -42,6 +42,13 @@ Linux: Installiere aktuell gepatchte `bubblewrap`, `poppler-utils`, `tesseract-o
 
 Stand 30.12.2026: Repository verwendet .NET 10 LTS, Microsoft-Pakete 10.0.16, SDK 10.0.405. Microsoft-Support: https://dotnet.microsoft.com/en-us/platform/support/policy ; .NET 10 LTS ist bewusst gewählt, nicht automatisch auf .NET 11 STS umstellen. CI: warn-as-error Release-Build, Deprecated-/Outdated-Report, NuGet-Vulnerability-Audit, Tests, Publish, HTTP, Datenbank-Backup/Restore, Redis/Job-Recovery, Storage, Telemetrie, Swagger; PDF/OCR-Sandbox-Smoke separat. Kein neuer NuGet-Paketbedarf für den Assistenten. Vor neuem Major-Upgrade API- und Migrationstests; nicht Blind-Upgrade aller Pakete.
 
+## Korrekturen zur CI-Validierung (31.12.2026)
+
+- xUnit.net v3 (Paket `xunit.v3` 4.0.4), VSTest-Adapter 4.0.2 und Test SDK 18.13.0; Testprojekte ausführbar, asynchrone Fixtures mit `ValueTask`. Der bestehende TRX-Qualitätscheck und die Mindestzahl der Tests bleiben bestehen. Die optionale Analyzer-Patch-Diagnose läuft ausschließlich nach einem fehlgeschlagenen Build und kann die CI nicht grün machen.
+- NuGet-Bericht des vorherigen CI-Laufs: MailKit/MimeKit 5.2.1, IdentityModel/JWT 8.26.0, StackExchange.Redis 3.6.0 aktualisiert. .NET 10 LTS und zugehörige EF Core/Npgsql-Versionen bewusst beibehalten; Swashbuckle 9.0.6 vorerst beibehalten (OpenAPI-v2-Migration der Filter und Generatorverträge ist eine separate Breaking-Change-Aufgabe). Keine Unterdrückung von Deprecation-/Vulnerability-Prüfungen.
+- Offizielle GitHub Actions auf checkout v7, setup-dotnet v6 und upload-artifact v7 aktualisiert. PDF-Seitenzahl ohne awk/Alternatives-Symlink verarbeitet; Sandbox-, Ressourcen- und Seitenlimits bleiben bestehen. Smoke-Test um ungültige und übergroße Dokumente erweitert.
+- Die Änderungen gelten erst nach erfolgreichen GitHub-Actions-Läufen als verifiziert; echte Mail-/KI-/SMTP-Anbindung bleibt separat deaktiviert und ungetestet.
+
 ## Vor Produktionsaktivierung und Mobile-Release (offene Freigabepunkte)
 
 - Echte Kundenmails erst nach Prüfung Rechtsgrundlage, AVV/DPA, Lösch- und Aufbewahrungskonzept, Verarbeitungslokation, Zugriffshärtung, geeigneter Anbieter-Retention (Zero Data Retention ist abhängig von Vertrag und Endpunkt), dokumentiertem Review. Provider: https://developers.openai.com/api/docs/guides/your-data und https://developers.openai.com/api/docs/guides/data-residency . Administratorfreigabe des Prüftexts ersetzt keine erforderliche Einwilligung betroffener Personen.

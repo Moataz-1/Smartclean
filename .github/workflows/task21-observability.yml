@@ -20,10 +20,10 @@ jobs:
       matrix:
         scenario: [regression, telemetry]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
       - name: Validate on isolated local services
@@ -162,7 +162,7 @@ jobs:
           expect_status 200 '/health/ready' 'PostgreSQL recovery'
           python3 tests/observability/verify_export.py "$RUNNER_TEMP/otlp" | tee -a "$RUNNER_TEMP/task21-results/telemetry.txt"
           # The raw payloads and server logs are not uploaded.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: task21-${{ matrix.scenario }}
