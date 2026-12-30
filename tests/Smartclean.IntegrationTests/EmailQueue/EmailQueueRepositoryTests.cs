@@ -104,8 +104,8 @@ public sealed class EmailQueueRepositoryTests : IAsyncLifetime
         var secondRepository = new EmailQueueRepository(secondContext);
 
         var results = await Task.WhenAll(
-            firstRepository.ClaimNextAsync(),
-            secondRepository.ClaimNextAsync());
+            firstRepository.ClaimNextAsync(TestContext.Current.CancellationToken),
+            secondRepository.ClaimNextAsync(TestContext.Current.CancellationToken));
 
         Assert.Single(results, job => job is not null);
         Assert.Single(results, job => job is null);
