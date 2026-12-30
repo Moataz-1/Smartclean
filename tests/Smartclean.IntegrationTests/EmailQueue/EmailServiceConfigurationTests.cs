@@ -17,7 +17,7 @@ public sealed class EmailServiceConfigurationTests
                 "recipient@example.invalid",
                 "sender@example.invalid",
                 "Subject",
-                "Body")));
+                "Body"), TestContext.Current.CancellationToken));
 
         Assert.Contains("EmailSettings:smtp", exception.Message);
     }
@@ -42,7 +42,7 @@ public sealed class EmailServiceConfigurationTests
                 "recipient@example.invalid",
                 "sender@example.invalid",
                 "Subject",
-                "Body")));
+                "Body"), TestContext.Current.CancellationToken));
 
         Assert.Equal("Invalid SMTP port.", exception.Message);
     }

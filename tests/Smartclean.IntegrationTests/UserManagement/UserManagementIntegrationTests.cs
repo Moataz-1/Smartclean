@@ -56,21 +56,21 @@ public sealed class UserManagementIntegrationTests
         if (expectedStatus != UserCreationStatus.Success)
         {
             Assert.Null(result.UserId);
-            Assert.False(await context.Users.AnyAsync(user => user.Email == dto.Email));
-            Assert.Empty(await context.EmailJobs.AsNoTracking().ToListAsync());
+            Assert.False(await context.Users.AnyAsync(user => user.Email == dto.Email, cancellationToken: TestContext.Current.CancellationToken));
+            Assert.Empty(await context.EmailJobs.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
             return;
         }
 
         Assert.NotNull(result.UserId);
         TrackUser(result.UserId!);
         var user = await context.Users.AsNoTracking()
-            .SingleAsync(candidate => candidate.Id == result.UserId);
+            .SingleAsync(candidate => candidate.Id == result.UserId, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(targetRole, (await scope.ServiceProvider
             .GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<AppUser>>()
             .GetRolesAsync(user)).Single());
         var invitationJobs = await context.EmailJobs.AsNoTracking()
             .Where(job => job.UserId == result.UserId)
-            .ToListAsync();
+            .ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Single(invitationJobs);
         Assert.Equal(EmailJobType.Invitation, invitationJobs[0].Type);
         Assert.Equal(EmailJobStatus.Pending, invitationJobs[0].Status);
@@ -93,8 +93,8 @@ public sealed class UserManagementIntegrationTests
             InvitationStatus.Forbidden,
             await repository.SendInvitationAsync(Guid.NewGuid().ToString(), actor.Id));
         await using var context = Database.CreateDbContext();
-        Assert.False(await context.Users.AnyAsync(user => user.Email == dto.Email));
-        Assert.Empty(await context.EmailJobs.AsNoTracking().ToListAsync());
+        Assert.False(await context.Users.AnyAsync(user => user.Email == dto.Email, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Empty(await context.EmailJobs.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public sealed class UserManagementIntegrationTests
         await using var context = Database.CreateDbContext();
         var jobs = await context.EmailJobs.AsNoTracking()
             .Where(job => job.UserId == created.UserId)
-            .ToListAsync();
+            .ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(2, jobs.Count);
         Assert.All(jobs, job => Assert.Equal(EmailJobStatus.Pending, job.Status));
     }
@@ -168,7 +168,7 @@ public sealed class UserManagementIntegrationTests
         Assert.NotNull(Redis.GetValue(cooldownKey));
         await using var verification = Database.CreateDbContext();
         var job = await verification.EmailJobs.AsNoTracking()
-            .SingleAsync(candidate => candidate.UserId == target.Id);
+            .SingleAsync(candidate => candidate.UserId == target.Id, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(EmailJobType.Invitation, job.Type);
         Assert.Equal(EmailJobStatus.Pending, job.Status);
     }
@@ -277,7 +277,7 @@ public sealed class UserManagementIntegrationTests
             target.Id,
             actor.Id);
 
-        await enqueueStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await enqueueStarted.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         var secondResult = await secondRepository.SendInvitationAsync(
             target.Id,
             actor.Id);
@@ -318,7 +318,7 @@ public sealed class UserManagementIntegrationTests
 
         await using var verification = Database.CreateDbContext();
         var job = await verification.EmailJobs.AsNoTracking()
-            .SingleAsync(candidate => candidate.UserId == target.Id);
+            .SingleAsync(candidate => candidate.UserId == target.Id, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(EmailJobType.Invitation, job.Type);
         Assert.Equal(
             InvitationStatus.TooManyRequests,
@@ -391,8 +391,8 @@ public sealed class UserManagementIntegrationTests
             repository.CreateUserAsync(dto, actor.Id));
 
         await using var verification = Database.CreateDbContext();
-        Assert.False(await verification.Users.AnyAsync(user => user.Email == dto.Email));
-        Assert.Empty(await verification.EmailJobs.AsNoTracking().ToListAsync());
+        Assert.False(await verification.Users.AnyAsync(user => user.Email == dto.Email, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Empty(await verification.EmailJobs.AsNoTracking().ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -533,8 +533,7 @@ public sealed class UserManagementIntegrationTests
 
         Assert.Equal(
             1,
-            await context.UserRoles.CountAsync(
-                role => role.UserId == target.Id));
+            await context.UserRoles.CountAsync(role => role.UserId == target.Id, cancellationToken: TestContext.Current.CancellationToken));
     }
 
     private UserManagementRepository CreateRepository(

@@ -33,8 +33,7 @@ public sealed class EmailBackgroundServiceTests
             var service = CreateService(provider);
             await service.StartAsync(CancellationToken.None);
 
-            var update = await queue.Update.Task.WaitAsync(
-                TimeSpan.FromSeconds(4));
+            var update = await queue.Update.Task.WaitAsync(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
             await service.StopAsync(CancellationToken.None);
 
             Assert.Equal(processorResult, update.Result);
@@ -58,8 +57,7 @@ public sealed class EmailBackgroundServiceTests
             var service = CreateService(provider);
             await service.StartAsync(CancellationToken.None);
 
-            var update = await queue.Update.Task.WaitAsync(
-                TimeSpan.FromSeconds(4));
+            var update = await queue.Update.Task.WaitAsync(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
             await service.StopAsync(CancellationToken.None);
 
             Assert.Null(update.Status);
@@ -81,8 +79,7 @@ public sealed class EmailBackgroundServiceTests
         {
             var service = CreateService(provider);
             await service.StartAsync(CancellationToken.None);
-            await queue.ClaimStarted.Task.WaitAsync(
-                TimeSpan.FromSeconds(4));
+            await queue.ClaimStarted.Task.WaitAsync(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
 
             await service.StopAsync(CancellationToken.None);
 
@@ -112,12 +109,11 @@ public sealed class EmailBackgroundServiceTests
         {
             var service = CreateService(provider);
             await service.StartAsync(CancellationToken.None);
-            await processorStarted.Task.WaitAsync(TimeSpan.FromSeconds(4));
+            await processorStarted.Task.WaitAsync(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
 
             await service.StopAsync(CancellationToken.None);
 
-            var update = await queue.Update.Task.WaitAsync(
-                TimeSpan.FromSeconds(4));
+            var update = await queue.Update.Task.WaitAsync(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
             Assert.Equal(EmailJobStatus.Sent, update.Status);
             Assert.Null(update.Retryable);
         }

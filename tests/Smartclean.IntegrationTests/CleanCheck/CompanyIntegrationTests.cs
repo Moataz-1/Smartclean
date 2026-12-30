@@ -29,40 +29,37 @@ public sealed class CompanyIntegrationTests
 
         var companyName = $"Integration-{Guid.NewGuid():N}";
 
-        var companyId = await repository.CreateAsync(
-            new Company
+        var companyId = await repository.CreateAsync(new Company
             {
                 Name = companyName,
-                Street = "Teststraﬂe",
+                Street = "Teststra√üe",
                 HouseNumber = "10",
                 ZipCode = "38518",
                 City = "Gifhorn",
                 IsActive = true,
                 CreatedAtUtc = DateTime.UtcNow
-            });
+            }, TestContext.Current.CancellationToken);
 
         try
         {
-            var company = await repository.GetByIdAsync(companyId);
+            var company = await repository.GetByIdAsync(companyId, TestContext.Current.CancellationToken);
 
             Assert.NotNull(company);
             Assert.Equal(companyName, company.Name);
             Assert.True(company.IsActive);
 
-            var result = await repository.UpdateAsync(
-                companyId,
-                new CompanyWriteDTO
+            var result = await repository.UpdateAsync(companyId, new CompanyWriteDTO
                 {
                     Name = companyName + "-Updated",
-                    Street = "Teststraﬂe",
+                    Street = "Teststra√üe",
                     HouseNumber = "20",
                     ZipCode = "38518",
                     City = "Gifhorn"
-                });
+                }, TestContext.Current.CancellationToken);
 
             Assert.Equal(CompanyWriteResult.Success, result);
 
-            var updated = await repository.GetByIdAsync(companyId);
+            var updated = await repository.GetByIdAsync(companyId, TestContext.Current.CancellationToken);
 
             Assert.NotNull(updated);
             Assert.Equal("20", updated.HouseNumber);
@@ -70,21 +67,20 @@ public sealed class CompanyIntegrationTests
 
             Assert.Equal(
                 CompanyWriteResult.Success,
-                await repository.SetStatusAsync(companyId, false));
+                await repository.SetStatusAsync(companyId, false, TestContext.Current.CancellationToken));
 
-            var inactive = await repository.GetByIdAsync(companyId);
+            var inactive = await repository.GetByIdAsync(companyId, TestContext.Current.CancellationToken);
 
             Assert.NotNull(inactive);
             Assert.False(inactive.IsActive);
 
-            var activeCompanies = await repository.GetAllAsync(
-                new CompanyParams
+            var activeCompanies = await repository.GetAllAsync(new CompanyParams
                 {
                     Search = companyName,
                     IsActive = true,
                     PageNumber = 1,
                     PageSize = 20
-                });
+                }, TestContext.Current.CancellationToken);
 
             Assert.Empty(activeCompanies.Items);
             Assert.Equal(0, activeCompanies.TotalCount);
@@ -112,17 +108,13 @@ public sealed class CompanyIntegrationTests
         {
             Assert.Equal(
                 CompanyCustomerLinkResult.Linked,
-                await repository.LinkCustomerAsync(
-                    companyId, customer.Id));
+                await repository.LinkCustomerAsync(companyId, customer.Id, TestContext.Current.CancellationToken));
 
             Assert.Equal(
                 CompanyCustomerLinkResult.AlreadyLinked,
-                await repository.LinkCustomerAsync(
-                    companyId, customer.Id));
+                await repository.LinkCustomerAsync(companyId, customer.Id, TestContext.Current.CancellationToken));
 
-            var customers = await repository.GetCustomersAsync(
-                companyId,
-                new CompanyCustomerParams());
+            var customers = await repository.GetCustomersAsync(companyId, new CompanyCustomerParams(), TestContext.Current.CancellationToken);
 
             Assert.NotNull(customers);
             Assert.Equal(1, customers.TotalCount);
@@ -133,18 +125,14 @@ public sealed class CompanyIntegrationTests
 
             Assert.Equal(
                 CompanyCustomerUnlinkResult.Removed,
-                await repository.UnlinkCustomerAsync(
-                    companyId, customer.Id));
+                await repository.UnlinkCustomerAsync(companyId, customer.Id, TestContext.Current.CancellationToken));
 
             Assert.Equal(
                 CompanyCustomerUnlinkResult.NotLinked,
-                await repository.UnlinkCustomerAsync(
-                    companyId, customer.Id));
+                await repository.UnlinkCustomerAsync(companyId, customer.Id, TestContext.Current.CancellationToken));
 
             var remainingCustomers =
-                await repository.GetCustomersAsync(
-                    companyId,
-                    new CompanyCustomerParams());
+                await repository.GetCustomersAsync(companyId, new CompanyCustomerParams(), TestContext.Current.CancellationToken);
 
             Assert.NotNull(remainingCustomers);
             Assert.Equal(0, remainingCustomers.TotalCount);
@@ -152,8 +140,7 @@ public sealed class CompanyIntegrationTests
 
             await using var context = Database.CreateDbContext();
 
-            Assert.True(await context.Users.AnyAsync(
-                user => user.Id == customer.Id));
+            Assert.True(await context.Users.AnyAsync(user => user.Id == customer.Id, cancellationToken: TestContext.Current.CancellationToken));
         }
         finally
         {
@@ -188,16 +175,13 @@ public sealed class CompanyIntegrationTests
 
         try
         {
-            var result = await repository.LinkCustomerAsync(
-                companyId, user.Id);
+            var result = await repository.LinkCustomerAsync(companyId, user.Id, TestContext.Current.CancellationToken);
 
             Assert.Equal(
                 CompanyCustomerLinkResult.CustomerNotEligible,
                 result);
 
-            var customers = await repository.GetCustomersAsync(
-                companyId,
-                new CompanyCustomerParams());
+            var customers = await repository.GetCustomersAsync(companyId, new CompanyCustomerParams(), TestContext.Current.CancellationToken);
 
             Assert.NotNull(customers);
             Assert.Empty(customers.Items);
@@ -215,7 +199,7 @@ public sealed class CompanyIntegrationTests
         return repository.CreateAsync(new Company
         {
             Name = $"Integration-{Guid.NewGuid():N}",
-            Street = "Teststraﬂe",
+            Street = "Teststra√üe",
             HouseNumber = "10",
             ZipCode = "38518",
             City = "Gifhorn",

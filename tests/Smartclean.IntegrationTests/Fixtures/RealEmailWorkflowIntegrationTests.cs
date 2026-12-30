@@ -146,7 +146,7 @@ public sealed class RealEmailWorkflowIntegrationTests : PostgreSqlIntegrationTes
         await using var db = Database.CreateDbContext();
         var company = new Company { Name = Guid.NewGuid().ToString("N"), Street = "Test Straße", HouseNumber = "1", ZipCode = "38518", City = "Gifhorn" };
         db.Companies.Add(company);
-        await db.SaveChangesAsync();
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         try
         {
             var location = new CleaningLocation { CompanyId = company.Id, Name = "SMTP Test", Street = "Test Straße", HouseNumber = "2", ZipCode = "38518", City = "Gifhorn" };
@@ -155,29 +155,29 @@ public sealed class RealEmailWorkflowIntegrationTests : PostgreSqlIntegrationTes
             db.CleaningLocations.Add(location);
             db.Contracts.Add(contract);
             db.CompanyCustomers.AddRange(members);
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             db.ContractLocations.Add(new ContractLocation { CompanyId = company.Id, ContractId = contract.Id, LocationId = location.Id, StartDate = month, AgreedMonthlyRevenue = 500 });
             foreach (var member in members)
                 db.CustomerLocationAccesses.Add(new CustomerLocationAccess { CompanyId = company.Id, LocationId = location.Id, CompanyCustomerId = member.Id, GrantedAtUtc = DateTime.UtcNow });
             db.SiteEvaluations.Add(new SiteEvaluation { CompanyId = company.Id, LocationId = location.Id, CustomerUserId = customer.Id,
                 Kind = EvaluationKind.Monthly, PeriodStart = month, PeriodEnd = month.AddMonths(1).AddDays(-1), Stars = 4,
                 CleanlinessStars = 4, ThoroughnessStars = 4, ChecklistStars = 4, Publication = ReviewPublication.Private, SubmittedAtUtc = DateTime.UtcNow });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             var evaluations = new EvaluationWorkflowRepository(db, TimeProvider.System);
             var reports = new MonthlyOperationsRepository(db, TimeProvider.System, evaluations);
             var sender = new CleanCheckActor(admin.Id, AppRoles.Admin);
             var recipient = new CleanCheckActor(customer.Id, AppRoles.Customer);
             var revoked = new CleanCheckActor(withdrawn.Id, AppRoles.Customer);
-            Assert.Equal(200, (await reports.PreferenceAsync(recipient, company.Id, true, default)).StatusCode);
-            Assert.Equal(200, (await reports.PreferenceAsync(revoked, company.Id, true, default)).StatusCode);
-            var result = await reports.CreateReportAsync(sender, company.Id, location.Id, new() { Month = month }, default);
+            Assert.Equal(200, (await reports.PreferenceAsync(recipient, company.Id, true, TestContext.Current.CancellationToken)).StatusCode);
+            Assert.Equal(200, (await reports.PreferenceAsync(revoked, company.Id, true, TestContext.Current.CancellationToken)).StatusCode);
+            var result = await reports.CreateReportAsync(sender, company.Id, location.Id, new() { Month = month }, TestContext.Current.CancellationToken);
             Assert.Equal(201, result.StatusCode);
             var report = Assert.IsType<ReportHeader>(result.Data);
-            var expectedPdf = await db.SiteMonthlyReports.Where(r => r.Id == report.Id).Select(r => r.Pdf).SingleAsync();
+            var expectedPdf = await db.SiteMonthlyReports.Where(r => r.Id == report.Id).Select(r => r.Pdf).SingleAsync(cancellationToken: TestContext.Current.CancellationToken);
             var jobIds = await db.ReportEmailDeliveries.Where(d => d.ReportId == report.Id)
-                .ToDictionaryAsync(d => d.CompanyCustomerId, d => d.JobId);
+                .ToDictionaryAsync(d => d.CompanyCustomerId, d => d.JobId, cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal(2, jobIds.Count);
-            Assert.Equal(200, (await reports.PreferenceAsync(revoked, company.Id, false, default)).StatusCode);
+            Assert.Equal(200, (await reports.PreferenceAsync(revoked, company.Id, false, TestContext.Current.CancellationToken)).StatusCode);
 
             var worker = CreateWorker();
             await worker.StartAsync(CancellationToken.None);
@@ -197,7 +197,7 @@ public sealed class RealEmailWorkflowIntegrationTests : PostgreSqlIntegrationTes
             Assert.True(exchange.Tls);
             Assert.True(exchange.Authenticated);
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes(exchange.Message));
-            var message = MimeMessage.Load(stream);
+            var message = MimeMessage.Load(stream, TestContext.Current.CancellationToken);
             Assert.Equal(customer.Email, Assert.Single(message.To.Mailboxes).Address);
             Assert.Equal("SmartClean - Ihr Monatsbericht", message.Subject);
             var attachment = Assert.IsType<MimePart>(Assert.Single(message.Attachments));
@@ -205,25 +205,27 @@ public sealed class RealEmailWorkflowIntegrationTests : PostgreSqlIntegrationTes
             Assert.Equal($"SmartClean-{month:yyyy-MM}.pdf", attachment.FileName);
             using var decoded = new MemoryStream();
             Assert.NotNull(attachment.Content);
-            attachment.Content.DecodeTo(decoded);
+            attachment.Content.DecodeTo(decoded, TestContext.Current.CancellationToken);
             Assert.Equal(expectedPdf, decoded.ToArray());
         }
         finally
         {
+            // Cleanup must remain possible if the test itself was cancelled.
+            using var cleanupTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             await using var cleanup = Database.CreateDbContext();
             var reportIds = cleanup.SiteMonthlyReports.Where(r => r.CompanyId == company.Id).Select(r => r.Id);
-            var jobs = await cleanup.ReportEmailDeliveries.Where(d => reportIds.Contains(d.ReportId)).Select(d => d.JobId).ToListAsync();
-            await cleanup.SiteMonthlyReports.Where(r => r.CompanyId == company.Id).ExecuteDeleteAsync();
-            await cleanup.EmailJobs.Where(j => jobs.Contains(j.Id)).ExecuteDeleteAsync();
-            await cleanup.ReportEmailPreferences.Where(p => p.CompanyCustomer.CompanyId == company.Id).ExecuteDeleteAsync();
-            await cleanup.CleanCheckNotifications.Where(n => n.CompanyId == company.Id).ExecuteDeleteAsync();
-            await cleanup.SiteEvaluations.Where(e => e.CompanyId == company.Id).ExecuteDeleteAsync();
-            await cleanup.ContractLocations.Where(l => l.CompanyId == company.Id).ExecuteDeleteAsync();
-            await cleanup.Contracts.Where(c => c.CompanyId == company.Id).ExecuteDeleteAsync();
-            await cleanup.CustomerLocationAccesses.Where(a => a.CompanyId == company.Id).ExecuteDeleteAsync();
-            await cleanup.CompanyCustomers.Where(c => c.CompanyId == company.Id).ExecuteDeleteAsync();
-            await cleanup.CleaningLocations.Where(l => l.CompanyId == company.Id).ExecuteDeleteAsync();
-            await cleanup.Companies.Where(c => c.Id == company.Id).ExecuteDeleteAsync();
+            var jobs = await cleanup.ReportEmailDeliveries.Where(d => reportIds.Contains(d.ReportId)).Select(d => d.JobId).ToListAsync(cancellationToken: cleanupTimeout.Token);
+            await cleanup.SiteMonthlyReports.Where(r => r.CompanyId == company.Id).ExecuteDeleteAsync(cancellationToken: cleanupTimeout.Token);
+            await cleanup.EmailJobs.Where(j => jobs.Contains(j.Id)).ExecuteDeleteAsync(cancellationToken: cleanupTimeout.Token);
+            await cleanup.ReportEmailPreferences.Where(p => p.CompanyCustomer.CompanyId == company.Id).ExecuteDeleteAsync(cancellationToken: cleanupTimeout.Token);
+            await cleanup.CleanCheckNotifications.Where(n => n.CompanyId == company.Id).ExecuteDeleteAsync(cancellationToken: cleanupTimeout.Token);
+            await cleanup.SiteEvaluations.Where(e => e.CompanyId == company.Id).ExecuteDeleteAsync(cancellationToken: cleanupTimeout.Token);
+            await cleanup.ContractLocations.Where(l => l.CompanyId == company.Id).ExecuteDeleteAsync(cancellationToken: cleanupTimeout.Token);
+            await cleanup.Contracts.Where(c => c.CompanyId == company.Id).ExecuteDeleteAsync(cancellationToken: cleanupTimeout.Token);
+            await cleanup.CustomerLocationAccesses.Where(a => a.CompanyId == company.Id).ExecuteDeleteAsync(cancellationToken: cleanupTimeout.Token);
+            await cleanup.CompanyCustomers.Where(c => c.CompanyId == company.Id).ExecuteDeleteAsync(cancellationToken: cleanupTimeout.Token);
+            await cleanup.CleaningLocations.Where(l => l.CompanyId == company.Id).ExecuteDeleteAsync(cancellationToken: cleanupTimeout.Token);
+            await cleanup.Companies.Where(c => c.Id == company.Id).ExecuteDeleteAsync(cancellationToken: cleanupTimeout.Token);
         }
     }
 
@@ -261,7 +263,7 @@ public sealed class RealEmailWorkflowIntegrationTests : PostgreSqlIntegrationTes
             await context.EmailJobs
                 .Where(job => job.Id == jobId)
                 .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(job => job.NextAttemptAtUtc, DateTime.UtcNow));
+                    .SetProperty(job => job.NextAttemptAtUtc, DateTime.UtcNow), cancellationToken: TestContext.Current.CancellationToken);
         }
 
         var secondWorker = CreateWorker();
@@ -302,7 +304,7 @@ public sealed class RealEmailWorkflowIntegrationTests : PostgreSqlIntegrationTes
                 .Where(job => job.Id == jobId)
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(job => job.Attempts, 3)
-                    .SetProperty(job => job.NextAttemptAtUtc, DateTime.UtcNow));
+                    .SetProperty(job => job.NextAttemptAtUtc, DateTime.UtcNow), cancellationToken: TestContext.Current.CancellationToken);
         }
 
         var worker = CreateWorker();
@@ -340,7 +342,7 @@ public sealed class RealEmailWorkflowIntegrationTests : PostgreSqlIntegrationTes
         {
             var repository = claimScope.ServiceProvider
                 .GetRequiredService<IEmailQueueRepository>();
-            var claimed = await repository.ClaimNextAsync();
+            var claimed = await repository.ClaimNextAsync(TestContext.Current.CancellationToken);
             Assert.NotNull(claimed);
             Assert.Equal(jobId, claimed!.Id);
         }
@@ -350,7 +352,7 @@ public sealed class RealEmailWorkflowIntegrationTests : PostgreSqlIntegrationTes
             await context.EmailJobs
                 .Where(job => job.Id == jobId)
                 .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(job => job.LockedUntilUtc, DateTime.UtcNow.AddSeconds(-1)));
+                    .SetProperty(job => job.LockedUntilUtc, DateTime.UtcNow.AddSeconds(-1)), cancellationToken: TestContext.Current.CancellationToken);
         }
 
         var worker = CreateWorker();

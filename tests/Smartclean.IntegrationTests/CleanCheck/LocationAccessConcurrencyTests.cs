@@ -43,8 +43,7 @@ public sealed class LocationAccessConcurrencyTests
         var locations = setupScope.ServiceProvider
             .GetRequiredService<ICleaningLocationRepository>();
 
-        var companyId = await companies.CreateAsync(
-            new Company
+        var companyId = await companies.CreateAsync(new Company
             {
                 Name = $"CC03-Concurrency-{Guid.NewGuid():N}",
                 Street = "Teststraße",
@@ -53,12 +52,11 @@ public sealed class LocationAccessConcurrencyTests
                 City = "Gifhorn",
                 IsActive = true,
                 CreatedAtUtc = DateTime.UtcNow
-            });
+            }, TestContext.Current.CancellationToken);
 
         try
         {
-            var createResult = await locations.CreateAsync(
-                new CleaningLocation
+            var createResult = await locations.CreateAsync(new CleaningLocation
                 {
                     CompanyId = companyId,
                     Name = $"Location-{Guid.NewGuid():N}",
@@ -69,7 +67,7 @@ public sealed class LocationAccessConcurrencyTests
                     AreaInSquareMeters = 150,
                     IsActive = true,
                     CreatedAtUtc = DateTime.UtcNow
-                });
+                }, TestContext.Current.CancellationToken);
 
             Assert.Equal(
                 CleaningLocationWriteResult.Success,
@@ -81,12 +79,9 @@ public sealed class LocationAccessConcurrencyTests
 
             Assert.Equal(
                 CompanyCustomerLinkResult.Linked,
-                await companies.LinkCustomerAsync(
-                    companyId, customer.Id));
+                await companies.LinkCustomerAsync(companyId, customer.Id, TestContext.Current.CancellationToken));
 
-            var customers = await companies.GetCustomersAsync(
-                companyId,
-                new CompanyCustomerParams());
+            var customers = await companies.GetCustomersAsync(companyId, new CompanyCustomerParams(), TestContext.Current.CancellationToken);
 
             Assert.NotNull(customers);
 
@@ -147,12 +142,14 @@ public sealed class LocationAccessConcurrencyTests
                     .CountAsync(x =>
                         x.CompanyId == companyId &&
                         x.LocationId == locationId &&
-                        x.CompanyCustomerId == membershipId);
+                        x.CompanyCustomerId == membershipId, cancellationToken: TestContext.Current.CancellationToken);
 
             Assert.Equal(1, accessCount);
         }
         finally
         {
+            // Cleanup must remain possible if the test itself was cancelled.
+            using var cleanupTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             _gate.CompanyId = null;
             _gate.LocationId = null;
             _gate.CompanyCustomerId = null;
@@ -161,19 +158,19 @@ public sealed class LocationAccessConcurrencyTests
 
             await context.Set<CustomerLocationAccess>()
                 .Where(x => x.CompanyId == companyId)
-                .ExecuteDeleteAsync();
+                .ExecuteDeleteAsync(cancellationToken: cleanupTimeout.Token);
 
             await context.Set<CleaningLocation>()
                 .Where(x => x.CompanyId == companyId)
-                .ExecuteDeleteAsync();
+                .ExecuteDeleteAsync(cancellationToken: cleanupTimeout.Token);
 
             await context.Set<CompanyCustomer>()
                 .Where(x => x.CompanyId == companyId)
-                .ExecuteDeleteAsync();
+                .ExecuteDeleteAsync(cancellationToken: cleanupTimeout.Token);
 
             await context.Set<Company>()
                 .Where(x => x.Id == companyId)
-                .ExecuteDeleteAsync();
+                .ExecuteDeleteAsync(cancellationToken: cleanupTimeout.Token);
         }
     }
 

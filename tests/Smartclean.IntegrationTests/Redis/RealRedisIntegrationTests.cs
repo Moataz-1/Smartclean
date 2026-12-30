@@ -99,7 +99,7 @@ public sealed class RealRedisIntegrationTests(RealRedisFixture redis)
         var expiry = DateTime.UtcNow.AddSeconds(5);
         while (await database.KeyExistsAsync(key) && DateTime.UtcNow < expiry)
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(100));
+            await Task.Delay(TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken);
         }
 
         Assert.False(await database.KeyExistsAsync(key));
@@ -134,7 +134,7 @@ public sealed class RealRedisIntegrationTests(RealRedisFixture redis)
         var expiry = DateTime.UtcNow.AddSeconds(5);
         while (await database.KeyExistsAsync(replacedKey) && DateTime.UtcNow < expiry)
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(100));
+            await Task.Delay(TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken);
         }
 
         Assert.False(await database.KeyExistsAsync(replacedKey));

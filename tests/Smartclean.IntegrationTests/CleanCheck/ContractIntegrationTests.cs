@@ -319,7 +319,7 @@ public sealed class ContractIntegrationTests(PostgreSqlDatabaseFixture database)
                 CompanyId = a, ContractId = id, LocationId = lb,
                 StartDate = Start, AgreedMonthlyRevenue = 500m
             });
-            var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+            var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(TestContext.Current.CancellationToken));
             var pg = Assert.IsType<Npgsql.PostgresException>(error.InnerException);
             Assert.Equal(Npgsql.PostgresErrorCodes.ForeignKeyViolation, pg.SqlState);
         });

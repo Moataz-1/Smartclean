@@ -72,7 +72,7 @@ public sealed class RealRedisBasketReliabilityTests(RealRedisFixture redis)
                 "smartclean:basket:" + user, TimeSpan.FromMilliseconds(100)));
             var deadline = DateTime.UtcNow.AddSeconds(5);
             while (DateTime.UtcNow < deadline && await repository.GetBasketAsync(user) is not null)
-                await Task.Delay(50);
+                await Task.Delay(50, TestContext.Current.CancellationToken);
             Assert.Null(await repository.GetBasketAsync(user));
         }
         finally { await repository.DeleteBasketAsync(user); }

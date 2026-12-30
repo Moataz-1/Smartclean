@@ -67,7 +67,7 @@ public sealed class CompanyQueryPerformanceTests
 
                 context.Set<Company>().AddRange(companies);
 
-                await context.SaveChangesAsync();
+                await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
                 companyIds.AddRange(companies.Select(x => x.Id));
 
@@ -93,7 +93,7 @@ public sealed class CompanyQueryPerformanceTests
                         });
                 }
 
-                await context.SaveChangesAsync();
+                await context.SaveChangesAsync(TestContext.Current.CancellationToken);
             }
 
             using var scope = CreateScope();
@@ -104,13 +104,12 @@ public sealed class CompanyQueryPerformanceTests
             // Test 1: One company
             _counter.Reset();
 
-            var smallPage = await repository.GetAllAsync(
-                new CompanyParams
+            var smallPage = await repository.GetAllAsync(new CompanyParams
                 {
                     Search = prefix,
                     PageNumber = 1,
                     PageSize = 1
-                });
+                }, TestContext.Current.CancellationToken);
 
             Assert.Equal(2, _counter.Count);
             Assert.Equal(recordCount, smallPage.TotalCount);
@@ -119,13 +118,12 @@ public sealed class CompanyQueryPerformanceTests
             // Test 2: Twelve companies
             _counter.Reset();
 
-            var largePage = await repository.GetAllAsync(
-                new CompanyParams
+            var largePage = await repository.GetAllAsync(new CompanyParams
                 {
                     Search = prefix,
                     PageNumber = 1,
                     PageSize = recordCount
-                });
+                }, TestContext.Current.CancellationToken);
 
             Assert.Equal(2, _counter.Count);
             Assert.Equal(recordCount, largePage.TotalCount);
@@ -148,13 +146,11 @@ public sealed class CompanyQueryPerformanceTests
             _counter.Reset();
 
             var smallCustomerPage =
-                await repository.GetCustomersAsync(
-                    companyIds[0],
-                    new CompanyCustomerParams
+                await repository.GetCustomersAsync(companyIds[0], new CompanyCustomerParams
                     {
                         PageNumber = 1,
                         PageSize = 1
-                    });
+                    }, TestContext.Current.CancellationToken);
 
             Assert.Equal(3, _counter.Count);
             Assert.NotNull(smallCustomerPage);
@@ -165,13 +161,11 @@ public sealed class CompanyQueryPerformanceTests
             _counter.Reset();
 
             var largeCustomerPage =
-                await repository.GetCustomersAsync(
-                    companyIds[0],
-                    new CompanyCustomerParams
+                await repository.GetCustomersAsync(companyIds[0], new CompanyCustomerParams
                     {
                         PageNumber = 1,
                         PageSize = recordCount
-                    });
+                    }, TestContext.Current.CancellationToken);
 
             Assert.Equal(3, _counter.Count);
             Assert.NotNull(largeCustomerPage);
@@ -192,15 +186,17 @@ public sealed class CompanyQueryPerformanceTests
         }
         finally
         {
+            // Cleanup must remain possible if the test itself was cancelled.
+            using var cleanupTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             await using var context = Database.CreateDbContext();
 
             await context.Set<CompanyCustomer>()
                 .Where(x => companyIds.Contains(x.CompanyId))
-                .ExecuteDeleteAsync();
+                .ExecuteDeleteAsync(cancellationToken: cleanupTimeout.Token);
 
             await context.Set<Company>()
                 .Where(x => companyIds.Contains(x.Id))
-                .ExecuteDeleteAsync();
+                .ExecuteDeleteAsync(cancellationToken: cleanupTimeout.Token);
         }
     }
 

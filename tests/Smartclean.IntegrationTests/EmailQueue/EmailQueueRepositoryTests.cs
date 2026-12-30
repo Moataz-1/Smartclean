@@ -33,16 +33,16 @@ public sealed class EmailQueueRepositoryTests : IAsyncLifetime
         var id = type switch
         {
             EmailJobType.PasswordReset =>
-                await repository.EnqueuePasswordResetAsync("  recipient@example.invalid  "),
+                await repository.EnqueuePasswordResetAsync("  recipient@example.invalid  ", TestContext.Current.CancellationToken),
             EmailJobType.EmailConfirmation =>
-                await repository.EnqueueEmailConfirmationAsync("confirmation-user"),
+                await repository.EnqueueEmailConfirmationAsync("confirmation-user", TestContext.Current.CancellationToken),
             EmailJobType.Invitation =>
-                await repository.EnqueueInvitationAsync("invitation-user"),
+                await repository.EnqueueInvitationAsync("invitation-user", TestContext.Current.CancellationToken),
             _ => throw new ArgumentOutOfRangeException(nameof(type))
         };
 
         var job = await context.EmailJobs.AsNoTracking()
-            .SingleAsync(candidate => candidate.Id == id);
+            .SingleAsync(candidate => candidate.Id == id, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(type, job.Type);
         Assert.Equal(EmailJobStatus.Pending, job.Status);
@@ -71,10 +71,10 @@ public sealed class EmailQueueRepositoryTests : IAsyncLifetime
     {
         await using var context = _fixture.CreateDbContext();
         var repository = new EmailQueueRepository(context);
-        var id = await repository.EnqueuePasswordResetAsync("claim@example.invalid");
+        var id = await repository.EnqueuePasswordResetAsync("claim@example.invalid", TestContext.Current.CancellationToken);
         var beforeClaim = DateTime.UtcNow;
 
-        var claimed = await repository.ClaimNextAsync();
+        var claimed = await repository.ClaimNextAsync(TestContext.Current.CancellationToken);
         var afterClaim = DateTime.UtcNow;
 
         Assert.NotNull(claimed);
@@ -95,7 +95,7 @@ public sealed class EmailQueueRepositoryTests : IAsyncLifetime
         await using (var seedContext = _fixture.CreateDbContext())
         {
             await new EmailQueueRepository(seedContext)
-                .EnqueuePasswordResetAsync("parallel@example.invalid");
+                .EnqueuePasswordResetAsync("parallel@example.invalid", TestContext.Current.CancellationToken);
         }
 
         await using var firstContext = _fixture.CreateDbContext();
@@ -116,10 +116,10 @@ public sealed class EmailQueueRepositoryTests : IAsyncLifetime
     {
         await using var context = _fixture.CreateDbContext();
         var repository = new EmailQueueRepository(context);
-        var id = await repository.EnqueuePasswordResetAsync("leased@example.invalid");
+        var id = await repository.EnqueuePasswordResetAsync("leased@example.invalid", TestContext.Current.CancellationToken);
 
-        var firstClaim = await repository.ClaimNextAsync();
-        var secondClaim = await repository.ClaimNextAsync();
+        var firstClaim = await repository.ClaimNextAsync(TestContext.Current.CancellationToken);
+        var secondClaim = await repository.ClaimNextAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(id, firstClaim?.Id);
         Assert.Null(secondClaim);
@@ -130,16 +130,16 @@ public sealed class EmailQueueRepositoryTests : IAsyncLifetime
     {
         await using var context = _fixture.CreateDbContext();
         var repository = new EmailQueueRepository(context);
-        var id = await repository.EnqueuePasswordResetAsync("expired@example.invalid");
-        var firstClaim = await repository.ClaimNextAsync();
+        var id = await repository.EnqueuePasswordResetAsync("expired@example.invalid", TestContext.Current.CancellationToken);
+        var firstClaim = await repository.ClaimNextAsync(TestContext.Current.CancellationToken);
         Assert.NotNull(firstClaim);
 
         await context.EmailJobs
             .Where(job => job.Id == id)
             .ExecuteUpdateAsync(setters => setters
-                .SetProperty(job => job.LockedUntilUtc, DateTime.UtcNow.AddSeconds(-1)));
+                .SetProperty(job => job.LockedUntilUtc, DateTime.UtcNow.AddSeconds(-1)), cancellationToken: TestContext.Current.CancellationToken);
 
-        var recovered = await repository.ClaimNextAsync();
+        var recovered = await repository.ClaimNextAsync(TestContext.Current.CancellationToken);
 
         Assert.NotNull(recovered);
         Assert.Equal(id, recovered!.Id);
@@ -152,16 +152,13 @@ public sealed class EmailQueueRepositoryTests : IAsyncLifetime
     {
         await using var context = _fixture.CreateDbContext();
         var repository = new EmailQueueRepository(context);
-        var id = await repository.EnqueuePasswordResetAsync("wrong-lock@example.invalid");
-        var claimed = await repository.ClaimNextAsync();
+        var id = await repository.EnqueuePasswordResetAsync("wrong-lock@example.invalid", TestContext.Current.CancellationToken);
+        var claimed = await repository.ClaimNextAsync(TestContext.Current.CancellationToken);
         Assert.NotNull(claimed);
 
-        var result = await repository.CompleteAsync(
-            id,
-            Guid.NewGuid(),
-            EmailJobStatus.Sent);
+        var result = await repository.CompleteAsync(id, Guid.NewGuid(), EmailJobStatus.Sent, TestContext.Current.CancellationToken);
         var persisted = await context.EmailJobs.AsNoTracking()
-            .SingleAsync(job => job.Id == id);
+            .SingleAsync(job => job.Id == id, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.False(result);
         Assert.Equal(EmailJobStatus.Processing, persisted.Status);
@@ -174,23 +171,20 @@ public sealed class EmailQueueRepositoryTests : IAsyncLifetime
     {
         await using var context = _fixture.CreateDbContext();
         var repository = new EmailQueueRepository(context);
-        var id = await repository.EnqueuePasswordResetAsync("expired-lock@example.invalid");
-        var claimed = await repository.ClaimNextAsync();
+        var id = await repository.EnqueuePasswordResetAsync("expired-lock@example.invalid", TestContext.Current.CancellationToken);
+        var claimed = await repository.ClaimNextAsync(TestContext.Current.CancellationToken);
         Assert.NotNull(claimed);
 
         await context.EmailJobs
             .Where(job => job.Id == id)
             .ExecuteUpdateAsync(setters => setters
-                .SetProperty(job => job.LockedUntilUtc, DateTime.UtcNow.AddSeconds(-1)));
+                .SetProperty(job => job.LockedUntilUtc, DateTime.UtcNow.AddSeconds(-1)), cancellationToken: TestContext.Current.CancellationToken);
 
-        var result = await repository.CompleteAsync(
-            id,
-            claimed!.LockId!.Value,
-            EmailJobStatus.Sent);
+        var result = await repository.CompleteAsync(id, claimed!.LockId!.Value, EmailJobStatus.Sent, TestContext.Current.CancellationToken);
 
         Assert.False(result);
         var persisted = await context.EmailJobs.AsNoTracking()
-            .SingleAsync(job => job.Id == id);
+            .SingleAsync(job => job.Id == id, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(EmailJobStatus.Processing, persisted.Status);
         Assert.Equal("expired-lock@example.invalid", persisted.RecipientEmail);
     }
@@ -203,16 +197,13 @@ public sealed class EmailQueueRepositoryTests : IAsyncLifetime
     {
         await using var context = _fixture.CreateDbContext();
         var repository = new EmailQueueRepository(context);
-        var id = await repository.EnqueuePasswordResetAsync("complete@example.invalid");
-        var claimed = await repository.ClaimNextAsync();
+        var id = await repository.EnqueuePasswordResetAsync("complete@example.invalid", TestContext.Current.CancellationToken);
+        var claimed = await repository.ClaimNextAsync(TestContext.Current.CancellationToken);
         Assert.NotNull(claimed);
 
-        var result = await repository.CompleteAsync(
-            id,
-            claimed!.LockId!.Value,
-            status);
+        var result = await repository.CompleteAsync(id, claimed!.LockId!.Value, status, TestContext.Current.CancellationToken);
         var persisted = await context.EmailJobs.AsNoTracking()
-            .SingleAsync(job => job.Id == id);
+            .SingleAsync(job => job.Id == id, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.True(result);
         Assert.Equal(status, persisted.Status);
@@ -231,10 +222,7 @@ public sealed class EmailQueueRepositoryTests : IAsyncLifetime
         var repository = new EmailQueueRepository(context);
 
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
-            repository.CompleteAsync(
-                Guid.NewGuid(),
-                Guid.NewGuid(),
-                EmailJobStatus.Pending));
+            repository.CompleteAsync(Guid.NewGuid(), Guid.NewGuid(), EmailJobStatus.Pending, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -247,7 +235,7 @@ public sealed class EmailQueueRepositoryTests : IAsyncLifetime
     {
         await using var context = _fixture.CreateDbContext();
         var repository = new EmailQueueRepository(context);
-        var id = await repository.EnqueuePasswordResetAsync("retry@example.invalid");
+        var id = await repository.EnqueuePasswordResetAsync("retry@example.invalid", TestContext.Current.CancellationToken);
         EmailJob? claimed = null;
 
         for (var currentAttempt = 1; currentAttempt <= attempt; currentAttempt++)
@@ -257,29 +245,23 @@ public sealed class EmailQueueRepositoryTests : IAsyncLifetime
                 await context.EmailJobs
                     .Where(job => job.Id == id)
                     .ExecuteUpdateAsync(setters => setters
-                        .SetProperty(job => job.NextAttemptAtUtc, DateTime.UtcNow.AddSeconds(-1)));
+                        .SetProperty(job => job.NextAttemptAtUtc, DateTime.UtcNow.AddSeconds(-1)), cancellationToken: TestContext.Current.CancellationToken);
             }
 
-            claimed = await repository.ClaimNextAsync();
+            claimed = await repository.ClaimNextAsync(TestContext.Current.CancellationToken);
             Assert.NotNull(claimed);
 
             if (currentAttempt < attempt)
             {
-                Assert.True(await repository.FailAsync(
-                    id,
-                    claimed!.LockId!.Value,
-                    retryable: true));
+                Assert.True(await repository.FailAsync(id, claimed!.LockId!.Value, retryable: true, cancellationToken: TestContext.Current.CancellationToken));
             }
         }
 
         var beforeFailure = DateTime.UtcNow;
-        Assert.True(await repository.FailAsync(
-            id,
-            claimed!.LockId!.Value,
-            retryable: true));
+        Assert.True(await repository.FailAsync(id, claimed!.LockId!.Value, retryable: true, cancellationToken: TestContext.Current.CancellationToken));
         var afterFailure = DateTime.UtcNow;
         var persisted = await context.EmailJobs.AsNoTracking()
-            .SingleAsync(job => job.Id == id);
+            .SingleAsync(job => job.Id == id, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(EmailJobStatus.Pending, persisted.Status);
         Assert.InRange(
@@ -294,16 +276,13 @@ public sealed class EmailQueueRepositoryTests : IAsyncLifetime
     {
         await using var context = _fixture.CreateDbContext();
         var repository = new EmailQueueRepository(context);
-        var id = await repository.EnqueueInvitationAsync("permanent-user");
-        var claimed = await repository.ClaimNextAsync();
+        var id = await repository.EnqueueInvitationAsync("permanent-user", TestContext.Current.CancellationToken);
+        var claimed = await repository.ClaimNextAsync(TestContext.Current.CancellationToken);
         Assert.NotNull(claimed);
 
-        Assert.True(await repository.FailAsync(
-            id,
-            claimed!.LockId!.Value,
-            retryable: false));
+        Assert.True(await repository.FailAsync(id, claimed!.LockId!.Value, retryable: false, cancellationToken: TestContext.Current.CancellationToken));
         var persisted = await context.EmailJobs.AsNoTracking()
-            .SingleAsync(job => job.Id == id);
+            .SingleAsync(job => job.Id == id, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(EmailJobStatus.Failed, persisted.Status);
         Assert.NotNull(persisted.ProcessedAtUtc);
@@ -319,7 +298,7 @@ public sealed class EmailQueueRepositoryTests : IAsyncLifetime
     {
         await using var context = _fixture.CreateDbContext();
         var repository = new EmailQueueRepository(context);
-        var id = await repository.EnqueuePasswordResetAsync("max-attempts@example.invalid");
+        var id = await repository.EnqueuePasswordResetAsync("max-attempts@example.invalid", TestContext.Current.CancellationToken);
         EmailJob? claimed = null;
 
         for (var attempt = 1; attempt <= 4; attempt++)
@@ -329,21 +308,18 @@ public sealed class EmailQueueRepositoryTests : IAsyncLifetime
                 await context.EmailJobs
                     .Where(job => job.Id == id)
                     .ExecuteUpdateAsync(setters => setters
-                        .SetProperty(job => job.NextAttemptAtUtc, DateTime.UtcNow.AddSeconds(-1)));
+                        .SetProperty(job => job.NextAttemptAtUtc, DateTime.UtcNow.AddSeconds(-1)), cancellationToken: TestContext.Current.CancellationToken);
             }
 
-            claimed = await repository.ClaimNextAsync();
+            claimed = await repository.ClaimNextAsync(TestContext.Current.CancellationToken);
             Assert.NotNull(claimed);
             Assert.Equal(attempt, claimed!.Attempts);
 
-            Assert.True(await repository.FailAsync(
-                id,
-                claimed.LockId!.Value,
-                retryable: true));
+            Assert.True(await repository.FailAsync(id, claimed.LockId!.Value, retryable: true, cancellationToken: TestContext.Current.CancellationToken));
         }
 
         var persisted = await context.EmailJobs.AsNoTracking()
-            .SingleAsync(job => job.Id == id);
+            .SingleAsync(job => job.Id == id, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(EmailJobStatus.Failed, persisted.Status);
         Assert.NotNull(persisted.ProcessedAtUtc);
         Assert.Null(persisted.RecipientEmail);
@@ -366,11 +342,11 @@ public sealed class EmailQueueRepositoryTests : IAsyncLifetime
             LockedUntilUtc = DateTime.UtcNow.AddSeconds(-1),
             LockId = Guid.NewGuid()
         });
-        await context.SaveChangesAsync();
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var claimed = await new EmailQueueRepository(context).ClaimNextAsync();
+        var claimed = await new EmailQueueRepository(context).ClaimNextAsync(TestContext.Current.CancellationToken);
         var persisted = await context.EmailJobs.AsNoTracking()
-            .SingleAsync(job => job.Id == id);
+            .SingleAsync(job => job.Id == id, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Null(claimed);
         Assert.Equal(EmailJobStatus.Failed, persisted.Status);
@@ -414,17 +390,17 @@ public sealed class EmailQueueRepositoryTests : IAsyncLifetime
             NextAttemptAtUtc = now.AddMinutes(1)
         };
         context.EmailJobs.AddRange(later, earlier, future);
-        await context.SaveChangesAsync();
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var repository = new EmailQueueRepository(context);
-        var first = await repository.ClaimNextAsync();
-        var second = await repository.ClaimNextAsync();
-        var third = await repository.ClaimNextAsync();
+        var first = await repository.ClaimNextAsync(TestContext.Current.CancellationToken);
+        var second = await repository.ClaimNextAsync(TestContext.Current.CancellationToken);
+        var third = await repository.ClaimNextAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(earlier.Id, first?.Id);
         Assert.Equal(later.Id, second?.Id);
         Assert.Null(third);
         Assert.Equal(EmailJobStatus.Pending, (await context.EmailJobs
-            .AsNoTracking().SingleAsync(job => job.Id == future.Id)).Status);
+            .AsNoTracking().SingleAsync(job => job.Id == future.Id, cancellationToken: TestContext.Current.CancellationToken)).Status);
     }
 }
