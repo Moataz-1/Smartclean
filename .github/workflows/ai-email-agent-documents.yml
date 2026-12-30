@@ -1,0 +1,26 @@
+name: Email Agent isolated PDF and OCR
+on:
+  push:
+    branches: ['ai-email-agent*', main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  document-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install local PDF and OCR tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends bubblewrap poppler-utils tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng
+      - name: Test network-isolated PDF extraction and OCR
+        run: |
+          # GitHub's Ubuntu runners may restrict unprivileged user namespaces.
+          # The test must stop, not use an unsandboxed parser, if isolation cannot start.
+          python3 tests/emailagent/pdf_smoke.py tools/emailagent/extract-pdf-linux.sh

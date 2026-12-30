@@ -10,6 +10,22 @@ namespace Smartclean.UnitTests.EmailAgent;
 
 public sealed class AgentSecurityTests
 {
+    [Theory]
+    [InlineData(1u, 0L)]
+    [InlineData(100u, 99L)]
+    [InlineData(4294967295u, 4294967294L)]
+    public void InitialCheckpointSkipsExistingMessages(uint uidNext, long expected)
+    {
+        Assert.Equal(expected, MailboxCursorLogic.InitialCheckpoint(uidNext));
+        Assert.Equal(expected, MailboxCursorLogic.WindowEnd(expected, uidNext));
+    }
+
+    [Fact]
+    public void UidWindowBoundedForLargeMailboxes()
+    {
+        Assert.Equal(1050L, MailboxCursorLogic.WindowEnd(50, 100000));
+    }
+
     [Fact]
     public void EncryptionUsesRandomNonceAndBindsRecordAndField()
     {

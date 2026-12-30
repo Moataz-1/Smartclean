@@ -43,7 +43,7 @@ public sealed class InboxSynchronizer(AppDbContext db, IConfiguration config, Ag
             db.MailboxCheckpoints.Add(new MailboxCheckpoint
             {
                 Id = mailboxId, UidValidity = inbox.UidValidity,
-                LastUid = (long)next.Id - 1, InitializedAtUtc = clock.GetUtcNow().UtcDateTime
+                LastUid = MailboxCursorLogic.InitialCheckpoint(next.Id), InitializedAtUtc = clock.GetUtcNow().UtcDateTime
             });
         }
         else
@@ -52,13 +52,15 @@ public sealed class InboxSynchronizer(AppDbContext db, IConfiguration config, Ag
                 throw new InvalidOperationException("Mailbox identity changed; operator review required.");
             if (next.Id > cursor.LastUid + 1 && cursor.LastUid < uint.MaxValue)
             {
-                var range = new UniqueIdRange(new UniqueId(checked((uint)(cursor.LastUid + 1))), UniqueId.MaxValue);
+                var upper = MailboxCursorLogic.WindowEnd(cursor.LastUid, next.Id);
+                var range = new UniqueIdRange(new UniqueId(checked((uint)(cursor.LastUid + 1))), new UniqueId(checked((uint)upper)));
                 var uids = (await inbox.SearchAsync(SearchQuery.Uids(range), ct))
-                    .Where(x => x.Id > cursor.LastUid).OrderBy(x => x.Id).Take(5).ToArray();
+                    .Where(x => x.Id > cursor.LastUid && x.Id <= upper).OrderBy(x => x.Id).Take(5).ToArray();
+                if (uids.Length == 0) cursor.LastUid = upper;
                 if (uids.Length > 0)
                 {
-                    var summaries = await inbox.FetchAsync(uids, MessageSummaryItems.UniqueId | MessageSummaryItems.Size |
-                        MessageSummaryItems.InternalDate, ct);
+                    var summaries = await inbox.FetchAsync(uids, new FetchRequest(MessageSummaryItems.UniqueId |
+                        MessageSummaryItems.Size | MessageSummaryItems.InternalDate), ct);
                     foreach (var uid in uids)
                     {
                         var summary = summaries.SingleOrDefault(x => x.UniqueId == uid);
@@ -130,4 +132,12 @@ public sealed class InboxSynchronizer(AppDbContext db, IConfiguration config, Ag
             entry.Attachments.Add(a);
         }
     }
+}
+
+public static class MailboxCursorLogic
+{
+    public static long InitialCheckpoint(uint nextUid) =>
+        nextUid == 0 ? throw new ArgumentOutOfRangeException(nameof(nextUid)) : (long)nextUid - 1;
+    public static long WindowEnd(long checkpoint, uint nextUid) =>
+        Math.Min(checkpoint + 1000, InitialCheckpoint(nextUid));
 }

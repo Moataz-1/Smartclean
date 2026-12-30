@@ -1,0 +1,51 @@
+# KI-E-Mail-Assistent (AI-E01–AI-E15)
+
+## Betriebsmodell und Architektur
+
+Separate PostgreSQL-Schema `emailagent`: MailboxCheckpoints (UIDVALIDITY/UID, initial UIDNEXT-1), Messages (verschlüsselte Originaldaten, Prüftext, freigegebener Input, Analyse, Entwurf; Status und Revision), Attachments (private verschlüsselte PDF-Dateien, Metadaten, Extraktionsstatus), DailyQuota (atomare tägliche Anfragenbegrenzung). Keine öffentlichen Anhangs-URLs. Listen laden nur verschlüsselte Kopfdaten und Metadaten; Details laden Anhänge separat ohne deren Binärinhalt. PostgreSQL ist die dauerhafte Quelle, Redis ist nicht als Speicher für vertrauliche Mail-Inhalte erforderlich. Indizes für UID-Eindeutigkeit, Status, Datum, Kategorie und Fristen. Die normale bestehende E-Mail-Funktion bleibt unverändert.
+
+Der Assistent ist standardmäßig deaktiviert. Er liest Gmail per IMAP read-only und TLS, importiert bei der ersten erfolgreichen Aktivierung keine früheren Nachrichten. UIDVALIDITY-Wechsel stoppt die Synchronisierung; Bediener muss den Postfachwechsel prüfen und die Migration des Checkpoints planen (kein automatisches Überspringen). UID-Fenster maximal 1000 und maximal fünf Nachrichten pro Runde. Fehler werden ohne Nachrichteninhalte protokolliert. Keine dauerhaften Warteschlangen in RAM. Mehrere Instanzen teilen Sperre, Revisionen und Tageslimit. Eine nach SMTP verwaiste Zustellung bleibt unklar und darf nicht blind wiederholt werden.
+
+## Konfiguration (nicht in Git eintragen)
+
+Im .NET-Secret-Store des API-Projekts (Entwicklung) beziehungsweise im geheimen Host-Secret-Store (Betrieb):
+
+- EmailAgent:Enabled = true (API und Hintergrundarbeit);
+- EmailAgent:EncryptionKey = zufällig erzeugte Base64-kodierte 32 Bytes (AES-256-GCM mit zufälliger Nonce und an Datensatz/Feld gebundenen authentifizierten Daten); separat gesichertes Backup, nicht mit Datenbankdump verteilen. Schlüsselwechsel erfordert kontrollierte Migration/Reverschlüsselung, nicht einfach neuen Wert setzen.
+- EmailAgent:MailboxSyncEnabled = true erst nach Wahl des neuen Postfachs; Gmail:Email und Gmail:Password aus bestehender Konfiguration.
+- EmailAgent:PdfExtractorPath = absoluter Pfad zum **installierten, vertrauenswürdigen** isolierten Wrapper, nicht relative Datei oder Benutzerinput.
+- EmailAgent:CloudEnabled = true erst nach Prüfung der Anbieter-/Datenschutzeinstellungen, EmailAgent:ApiKey und EmailAgent:Model (konfigurierbar), EmailAgent:CloudRegion EU (freigeschaltetes Projekt erforderlich) oder ausdrücklich gewähltes Global.
+- EmailAgent:SendingEnabled = true erst nach SMTP-Tests. EmailSettings:From muss der Gmail-Adresse entsprechen.
+- EmailAgent:MaxDailyRequests (Standard 10, maximal 100), EmailAgent:PollSeconds (15–300).
+
+Keine echten E-Mails in CI. LLM-API-Integration nutzt die Responses API mit strict JSON Schema, store=false, festem HTTPS-Ziel ohne Redirects, keiner Tool-Ausführung, begrenztem Input/Output und persistiertem täglichen Anfragelimit. Das Modell wird als Konfiguration behandelt; künftiger Ollama-Anbieter kann das Interface IEmailAnalysisProvider implementieren, ohne Datenbank- und Controllervertrag zu ersetzen. API-Kosten extra; store=false ist nicht dasselbe wie Zero Data Retention.
+
+## Ablauf im Frontend / Swagger (alle Routen unter /api/email-agent)
+
+1. GET /messages (pageNumber, pageSize <= 50, stage, category, unread); GET /dashboard.
+2. GET /messages/{id} zeigt Originaltext und Anhangsstatus sowie den vorgeschlagenen Datenschutz-Prüftext.
+3. POST /messages/{id}/read markiert lokal als gelesen.
+4. POST /messages/{id}/approve-analysis: revision, reviewText, confirmExternalProcessing. **Nur den ausdrücklich geprüften Text** freigeben. Namen, Adressen, indirekte Merkmale und sämtliche vertrauliche Inhalte manuell prüfen/entfernen. Der Filter ist keine garantierte Anonymisierung. Original-PDF, private Schlüssel und Ersetzungstabelle werden nicht übertragen. Extraktionsfehler und gekürzte Vorschau sind sichtbar. Das Modell verarbeitet erst nach Freigabe und schreibt belegte Fakten sowie ausdrücklich gekennzeichnete Fristen/Vorschläge. Keine gerichtsfeste Fristberechnung; menschliche Prüfung erforderlich.
+5. GET Detail erneut; PUT /messages/{id}/draft mit revision, subject, text. Reiner Text, ungeprüfte HTML-Inhalte niemals rendern; Antwortentwurf gegebenenfalls korrigieren.
+6. POST /messages/{id}/send mit revision, recipient (ursprünglicher Absender), confirmSend=true. Nach Bearbeitung aktuelle Revision verwenden. Keine automatische Zustellung, keine Empfängerwahl durch KI.
+7. GET /messages/{id}/attachments/{attachmentId}: expliziter Download als Datei, untrusted PDF nicht als Inline-Webinhalt darstellen.
+8. DELETE /messages/{id}?revision=... löscht lokal Nachricht und Anhänge; nicht das Original in Gmail/Backups. Gesetzliche Aufbewahrung vor Löschung organisatorisch prüfen.
+
+Alle Endpunkte sind ausschließlich für einen aktuell freigegebenen, E-Mail-bestätigten SuperAdmin. Bestehende CSRF-Prüfung bei mutierenden Aktionen; kein Browser-/Mobile-Client bekommt SMTP- oder KI-Schlüssel. No-store. Frontend darf nur Escaping/Textbindung verwenden. Keine universelle Volltextsuche über verschlüsselte Inhalte; Kategorie-/Statusfilter, Seiten und Fristenübersicht vorhanden.
+
+## Lokale Dokumentverarbeitung
+
+Linux: Installiere aktuell gepatchte `bubblewrap`, `poppler-utils`, `tesseract-ocr`, Sprachdaten `deu` und `eng`. Installiere `tools/emailagent/extract-pdf-linux.sh` als vertrauenswürdiges Programm in einem nicht vom App-Benutzer änderbaren Verzeichnis. Ein PDF darf höchstens 5 MiB und 12 Seiten enthalten (gesamt Mail 12 MiB, acht Anhänge); aktive Inhalte werden nicht ausgeführt. Pro Seite wird Text extrahiert, bei fehlender Textebene erfolgt OCR. Gemischte Seiten mit Text und Raster können zusätzlichen manuellen Review benötigen. Der Wrapper muss eine funktionsfähige isolierte Linux-Umgebung haben; bei fehlender Isolation **keine unsandboxed Fallback-Ausführung**. Windows-Entwicklung: Agent kann ohne Wrapper alle nicht-PDF-Funktionen testen; für OCR eine isolierte Linux-Installation (z.B. VM) bzw. einen entsprechend vertrauenswürdigen kompatiblen Wrapper nutzen. Nicht auf dem Windows-Laptop direkt beliebige PDFs parsen. Keine DOCX-/ZIP-/Office-Ausführung. Bei nicht unterstützter/zu großer Datei Zugriff auf Originalpostfach zur manuellen Bearbeitung. Ein PDF-Header ist kein Virenscanner; vor produktivem Download zusätzliche Malwareprüfung und restriktive Host-Konfiguration einrichten; Browser darf Anhang nicht automatisch öffnen.
+
+## Modernisierung und Qualität
+
+Stand 30.12.2026: Repository verwendet .NET 10 LTS, Microsoft-Pakete 10.0.16, SDK 10.0.405. Microsoft-Support: https://dotnet.microsoft.com/en-us/platform/support/policy ; .NET 10 LTS ist bewusst gewählt, nicht automatisch auf .NET 11 STS umstellen. CI: warn-as-error Release-Build, Deprecated-/Outdated-Report, NuGet-Vulnerability-Audit, Tests, Publish, HTTP, Datenbank-Backup/Restore, Redis/Job-Recovery, Storage, Telemetrie, Swagger; PDF/OCR-Sandbox-Smoke separat. Kein neuer NuGet-Paketbedarf für den Assistenten. Vor neuem Major-Upgrade API- und Migrationstests; nicht Blind-Upgrade aller Pakete.
+
+## Vor Produktionsaktivierung und Mobile-Release (offene Freigabepunkte)
+
+- Echte Kundenmails erst nach Prüfung Rechtsgrundlage, AVV/DPA, Lösch- und Aufbewahrungskonzept, Verarbeitungslokation, Zugriffshärtung, geeigneter Anbieter-Retention (Zero Data Retention ist abhängig von Vertrag und Endpunkt), dokumentiertem Review. Provider: https://developers.openai.com/api/docs/guides/your-data und https://developers.openai.com/api/docs/guides/data-residency . Administratorfreigabe des Prüftexts ersetzt keine erforderliche Einwilligung betroffener Personen.
+- Separates Testpostfach mit synthetischen E-Mails, PDF, Scan, Rechnung, Vertrag; Erstsync, Neustart, keine doppelten Einträge; Live-API-Qualitätsvergleich mit 50 synthetischen Beispielen und Bewertung von Belegen, Fristen, Entwurfsqualität. Testschlüssel und Konten nicht in Git. SMTP-Test mit eigenem Testpostfach.
+- App Store (Apple, https://developer.apple.com/app-store/review/guidelines/): Datenschutzerklärung in App und Store, Offenlegung Drittanbieter-KI und erforderliche ausdrückliche Erlaubnis vor personenbezogener Weitergabe, Kontolöschfunktion für App mit Kontoerstellung, Reviewer-Zugang/Testkonto, tatsächliche Datenflüsse in App Privacy erklären.
+- Google Play (https://support.google.com/googleplay/android-developer/answer/10144311 und https://support.google.com/googleplay/android-developer/answer/13327111): Datenschutzerklärung, Data Safety, bei Kontoerstellung Löschpfad in App sowie externer Web-Link und angemessene Datenlöschung, korrekte Angaben zu SDKs/Datenweitergabe.
+- Native/mobile Cookie/CSRF-Integration und sichere Speicherung von Sitzungsdaten mit Angular/Capacitor bzw. gewähltem Mobile-Stack separat auf echten Geräten prüfen; Backend allein garantiert keine App-Store-Abnahme. Kein KI- oder Mail-Zugriff von Mitarbeiter-/Kundenrollen. Gegebenenfalls Assistent nur in interner Admin-Webanwendung.
+- Betriebsfreigabe: Wiederherstellung inkl. Schlüsselbackup, Netzwerk-/Host-Härtung, Pakete/OS-/PDF-Tool-Patches, Monitoring ohne personenbezogene Payloads, Datenschutz-Audit, tatsächliche Lastmessung.
