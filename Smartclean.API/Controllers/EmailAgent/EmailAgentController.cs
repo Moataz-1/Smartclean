@@ -116,7 +116,7 @@ public sealed class EmailAgentController(AgentWorkflow workflow, UserManager<App
     }
 
     /// <summary>PDF-Anhang als Datei herunterladen</summary>
-    /// <remarks>**Deutsch**: Lädt den privaten Anhang nur nach Berechtigungsprüfung als Datei herunter, nicht als öffentliche Web-Adresse. Vor dem Öffnen Sicherheitsprüfung beachten.</remarks>
+    /// <remarks>**Deutsch**: Lädt den privaten Anhang nur nach Berechtigungsprüfung, expliziter Downloadfreigabe und erfolgreicher lokaler Malwareprüfung als Datei herunter. Kein öffentlicher Web-Zugriff.</remarks>
     [HttpGet("messages/{id:guid}/attachments/{attachmentId:guid}")]
     public async Task<IActionResult> Download(Guid id, Guid attachmentId, CancellationToken ct)
     {

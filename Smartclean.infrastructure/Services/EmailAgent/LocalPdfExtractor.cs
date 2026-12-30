@@ -6,12 +6,54 @@ namespace Smartclean.infrastructure.Services.EmailAgent;
 public interface ILocalPdfExtractor
 {
     Task<string> ExtractAsync(byte[] pdf, CancellationToken cancellationToken);
+    Task<bool> ScanAsync(byte[] pdf, CancellationToken cancellationToken) => Task.FromResult(false);
 }
 
 // Processes untrusted PDFs only through an operator-installed, network-isolated executable wrapper.
 // The wrapper contract is documented; no shell, arbitrary arguments, or user-supplied paths.
 public sealed class LocalPdfExtractor(IConfiguration config) : ILocalPdfExtractor
 {
+    public async Task<bool> ScanAsync(byte[] pdf, CancellationToken cancellationToken)
+    {
+        if (!pdf.AsSpan().StartsWith("%PDF-"u8) || pdf.Length > InboxSynchronizer.MaxPdfBytes) return false;
+        var executable = config["EmailAgent:PdfScannerPath"];
+        if (string.IsNullOrWhiteSpace(executable) || !Path.IsPathFullyQualified(executable) || !File.Exists(executable)) return false;
+        var folder = Directory.CreateTempSubdirectory("smartclean-scan-");
+        try
+        {
+            if (OperatingSystem.IsLinux())
+                File.SetUnixFileMode(folder.FullName, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            var input = Path.Combine(folder.FullName, "document.pdf");
+            await File.WriteAllBytesAsync(input, pdf, cancellationToken);
+            var start = new ProcessStartInfo(executable)
+            {
+                UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = folder.FullName,
+                RedirectStandardOutput = true, RedirectStandardError = true
+            };
+            start.Environment.Clear();
+            if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("SystemRoot") is { } systemRoot)
+                start.Environment["SystemRoot"] = systemRoot;
+            start.ArgumentList.Add(input);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(30));
+            using var process = Process.Start(start) ?? throw new InvalidOperationException("PDF scanner unavailable.");
+            try
+            {
+                var drain = Task.WhenAll(process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, timeout.Token),
+                    process.StandardError.BaseStream.CopyToAsync(Stream.Null, timeout.Token));
+                await process.WaitForExitAsync(timeout.Token);
+                await drain;
+                return process.ExitCode == 0;
+            }
+            finally
+            {
+                if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(CancellationToken.None); }
+            }
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested) { return false; }
+        finally { folder.Delete(recursive: true); }
+    }
+
     public async Task<string> ExtractAsync(byte[] pdf, CancellationToken cancellationToken)
     {
         if (!pdf.AsSpan().StartsWith("%PDF-"u8) || pdf.Length > InboxSynchronizer.MaxPdfBytes)

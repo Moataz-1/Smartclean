@@ -57,7 +57,9 @@ public sealed class AgentWorkflow(AppDbContext db, AgentProtection protection, I
         var a = await db.AgentAttachments.AsNoTracking().SingleOrDefaultAsync(x => x.MessageId == id &&
             x.Id == attachmentId && x.Content != null, ct);
         if (a?.Content is null) return null;
-        return ($"Anhang-{a.Id:N}.pdf", protection.Unprotect(a.Id, "content", a.Content));
+        var bytes = protection.Unprotect(a.Id, "content", a.Content);
+        if (!await extractor.ScanAsync(bytes, ct)) return null;
+        return ($"Anhang-{a.Id:N}.pdf", bytes);
     }
 
     public async Task<MailDashboard> DashboardAsync(CancellationToken ct)
@@ -198,7 +200,14 @@ public sealed class AgentWorkflow(AppDbContext db, AgentProtection protection, I
                 if (a.Content is null) { incomplete = true; continue; }
                 try
                 {
-                    texts.Add(await extractor.ExtractAsync(protection.Unprotect(a.Id, "content", a.Content), ct));
+                    var bytes = protection.Unprotect(a.Id, "content", a.Content);
+                    if (!string.IsNullOrWhiteSpace(config["EmailAgent:PdfScannerPath"]) && !await extractor.ScanAsync(bytes, ct))
+                    {
+                        a.Status = "ScanRejected";
+                        incomplete = true;
+                        continue;
+                    }
+                    texts.Add(await extractor.ExtractAsync(bytes, ct));
                     a.Status = "Extracted";
                 }
                 catch (Exception) when (!ct.IsCancellationRequested)
