@@ -30,6 +30,7 @@ public sealed class GermanSwaggerLabels : IOperationFilter, ISchemaFilter
         "CleanCheckNotifications" => "Benachrichtigungen",
         "PublicReviews" => "Öffentliche Bewertungen",
         "Email" => "E-Mails",
+        "EmailAgent" => "KI-E-Mail-Assistent",
         "Error" => "Fehlermeldungen",
         "Products" => "Produkte",
         "UserManagement" => "Benutzerverwaltung",
@@ -41,6 +42,11 @@ public sealed class GermanSwaggerLabels : IOperationFilter, ISchemaFilter
         {
             ["fromDate"] = "Erster deutscher Kalendertag des Verlaufs (einschließlich).",
             ["toDate"] = "Letzter deutscher Kalendertag des Verlaufs (einschließlich).",
+            ["reviewText"] = "Datenschutzgeprüfter Text; nur dieser wird an die KI übertragen.",
+            ["confirmExternalProcessing"] = "Ausdrückliche Freigabe zur Übertragung des geprüften Textes.",
+            ["confirmSend"] = "Ausdrückliche Bestätigung zur Zustellung.",
+            ["attachmentId"] = "Kennung des privaten PDF-Anhangs.",
+            ["unread"] = "Nur ungelesene (true) oder gelesene (false) Nachrichten.",
             ["reportId"] = "Kennung des archivierten Monatsberichts.",
             ["financeId"] = "Kennung der monatlichen Standort-Finanzdaten.",
             ["finance"] = "Erfasste Standortfinanzen; null, solange noch keine Aufstellung vorhanden ist.",
@@ -256,6 +262,22 @@ public sealed class GermanSwaggerLabels : IOperationFilter, ISchemaFilter
             ["SetContractStatusDTO"] = "Vertragsstatus ändern",
             ["ContractStatus"] = "Vertragsstatus",
             ["ContractMonthStatus"] = "Status des Vertragsmonats",
+            ["MailPage"] = "Posteingang",
+            ["MailListItem"] = "Nachrichtenübersicht",
+            ["MailDetail"] = "Nachrichtendetails",
+            ["MailDashboard"] = "Posteingang und Fristen",
+            ["OriginalMail"] = "Originalnachricht",
+            ["MailAnalysis"] = "KI-Analyse",
+            ["DraftMail"] = "Antwortentwurf",
+            ["MailDeadline"] = "Antwortfrist oder Vorschlag",
+            ["MailEvidence"] = "Information mit Textbeleg",
+            ["AttachmentInfo"] = "Anhang",
+            ["ApproveMailInput"] = "Datenschutzfreigabe",
+            ["ReviseDraftInput"] = "Entwurf bearbeiten",
+            ["SendMailInput"] = "Versand bestätigen",
+            ["AgentStage"] = "Bearbeitungsstatus",
+            ["MailCategory"] = "E-Mail-Kategorie",
+            ["MailPriority"] = "Priorität",
             ["IncomingEmailDTO"] = "Eingegangene E-Mail",
             ["ResponseAPI"] = "Ergebnis der Anfrage",
             ["ProblemDetails"] = "Fehlerdetails",
@@ -316,7 +338,19 @@ public sealed class GermanSwaggerLabels : IOperationFilter, ISchemaFilter
             schema.Title = title;
         }
 
-        if (context.Type.Name == "EvaluationKind")
+        if (context.Type.Name == "AgentStage")
+        {
+            schema.Description = "0 = Empfangen, 1 = Vorbereitung, 2 = Datenschutzprüfung, 3 = Warteschlange, 4 = KI-Analyse, 5 = Analysiert, 6 = Analyse fehlgeschlagen, 7 = Blockiert, 8 = Versand, 9 = Gesendet, 10 = Zustellung unklar.";
+        }
+        else if (context.Type.Name == "MailCategory")
+        {
+            schema.Description = "0 = Unbekannt, 1 = Angebotsanfrage, 2 = Kundenanfrage, 3 = Reklamation, 4 = Vertrag, 5 = Rechnung, 6 = Mahnung, 7 = Kündigung, 8 = Termin, 9 = Bewerbung, 10 = Behörde, 11 = Lieferant, 12 = Spamverdacht, 13 = Sonstige.";
+        }
+        else if (context.Type.Name == "MailPriority")
+        {
+            schema.Description = "0 = Unbekannt, 1 = Niedrig, 2 = Normal, 3 = Hoch.";
+        }
+        else if (context.Type.Name == "EvaluationKind")
         {
             schema.Description = "0 = wöchentlich, 1 = monatlich.";
         }

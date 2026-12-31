@@ -39,8 +39,7 @@ public sealed class CompanyCustomerConcurrencyTests
         var repository = setupScope.ServiceProvider
             .GetRequiredService<ICompanyRepository>();
 
-        var companyId = await repository.CreateAsync(
-            new Company
+        var companyId = await repository.CreateAsync(new Company
             {
                 Name = $"Concurrency-{Guid.NewGuid():N}",
                 Street = "Teststraße",
@@ -49,7 +48,7 @@ public sealed class CompanyCustomerConcurrencyTests
                 City = "Gifhorn",
                 IsActive = true,
                 CreatedAtUtc = DateTime.UtcNow
-            });
+            }, TestContext.Current.CancellationToken);
 
         try
         {
@@ -94,12 +93,14 @@ public sealed class CompanyCustomerConcurrencyTests
             var linkCount = await context.Set<CompanyCustomer>()
                 .CountAsync(x =>
                     x.CompanyId == companyId &&
-                    x.CustomerUserId == customer.Id);
+                    x.CustomerUserId == customer.Id, cancellationToken: TestContext.Current.CancellationToken);
 
             Assert.Equal(1, linkCount);
         }
         finally
         {
+            // Cleanup must remain possible if the test itself was cancelled.
+            using var cleanupTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             _gate.CompanyId = null;
             _gate.CustomerUserId = null;
 
@@ -107,11 +108,11 @@ public sealed class CompanyCustomerConcurrencyTests
 
             await context.Set<CompanyCustomer>()
                 .Where(x => x.CompanyId == companyId)
-                .ExecuteDeleteAsync();
+                .ExecuteDeleteAsync(cancellationToken: cleanupTimeout.Token);
 
             await context.Set<Company>()
                 .Where(x => x.Id == companyId)
-                .ExecuteDeleteAsync();
+                .ExecuteDeleteAsync(cancellationToken: cleanupTimeout.Token);
         }
     }
 

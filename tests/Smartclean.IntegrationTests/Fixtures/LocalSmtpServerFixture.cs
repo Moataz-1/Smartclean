@@ -52,7 +52,7 @@ public sealed class LocalSmtpServerFixture : IAsyncLifetime
     public int AuthenticationAttempts => Volatile.Read(ref _authenticationAttempts);
     public int ConnectionCount => Volatile.Read(ref _connectionCount);
 
-    public Task InitializeAsync()
+    public ValueTask InitializeAsync()
     {
         var certificatePath = Environment.GetEnvironmentVariable(
             CertificatePathEnvironmentVariable);
@@ -111,7 +111,7 @@ public sealed class LocalSmtpServerFixture : IAsyncLifetime
             Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
             _certificate = certificate;
             _serverTask = AcceptClientsAsync(_stopping.Token);
-            return Task.CompletedTask;
+            return ValueTask.CompletedTask;
         }
         catch
         {
@@ -488,7 +488,7 @@ public sealed class LocalSmtpServerFixture : IAsyncLifetime
         _ => $"{statusCode} 5.5.1 SMTP test response"
     };
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         _stopping.Cancel();
         _listener?.Stop();

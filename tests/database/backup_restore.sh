@@ -213,6 +213,18 @@ SQL
 test "$(psql_test "$source_db" -c 'SELECT count(*) FROM cleancheck."CleaningExecutionParticipants" WHERE "ExcusedAtUtc" IS NOT NULL AND "SignedAtUtc" IS NULL')" = 1
 
 echo "PASS: CleanCheck backup test data created."
+psql_test "$source_db" -c "$(cat <<'SQL'
+INSERT INTO emailagent."MailboxCheckpoints" ("Id","UidValidity","LastUid","InitializedAtUtc")
+VALUES ('backup-fixture',1,1,CURRENT_TIMESTAMP);
+INSERT INTO emailagent."Messages" ("Id","MailboxId","UidValidity","Uid","ReceivedAtUtc","UpdatedAtUtc","Stage","Revision","Original","Category","Priority","IsRead")
+VALUES ('00000000-0000-0000-0000-000000000101','backup-fixture',1,1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,2,1,decode('010203','hex'),0,0,false);
+INSERT INTO emailagent."Attachments" ("Id","MessageId","Metadata","Content","Size","Status")
+VALUES ('00000000-0000-0000-0000-000000000102','00000000-0000-0000-0000-000000000101',decode('0102','hex'),decode('0304','hex'),2,'Pending');
+INSERT INTO emailagent."DailyQuota" ("Day","Requests") VALUES (CURRENT_DATE,1);
+SQL
+)"
+echo "PASS: synthetic email-agent backup rows created."
+
 archive="$RUNNER_TEMP/smartclean-disposable.dump"
 trap 'rm -f -- "$archive"' EXIT
 docker exec "$container" pg_dump -U "$role" --format=custom --no-owner --no-acl "$source_db" > "$archive"
@@ -386,3 +398,13 @@ test "$(psql_test "$restore_db" -c "SELECT count(*) FROM pg_constraint WHERE con
 test "$(psql_test "$restore_db" -c "SELECT count(*) FROM pg_constraint WHERE conname='FK_CleaningParticipants_ExcusedBy' AND contype='f' AND confdeltype='n'")" = 1
 test "$(psql_test "$restore_db" -c "SELECT count(*) FROM pg_constraint WHERE conname='CK_Contracts_ActualEnd' AND contype='c'")" = 1
 echo "PASS: actual contract-end date and administrative excuse audit survived restore."
+
+for table in MailboxCheckpoints Messages Attachments DailyQuota; do
+  query="SELECT count(*) || ':' || md5(COALESCE(string_agg(to_jsonb(t)::text, '|' ORDER BY to_jsonb(t)::text), '')) FROM emailagent.\"$table\" t"
+  original=$(psql_test "$source_db" -c "$query")
+  restored=$(psql_test "$restore_db" -c "$query")
+  test "$original" = "$restored"
+  echo "PASS: restored E-Mail-Assistent rows match $table."
+done
+agent_unique=$(psql_test "$restore_db" -c "SELECT count(*) FROM pg_indexes WHERE schemaname='emailagent' AND indexname='IX_Messages_MailboxId_UidValidity_Uid' AND indexdef LIKE 'CREATE UNIQUE INDEX%'")
+test "$agent_unique" = 1

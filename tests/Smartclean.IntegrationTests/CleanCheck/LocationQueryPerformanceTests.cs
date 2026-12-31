@@ -68,7 +68,7 @@ public sealed class LocationQueryPerformanceTests
 
                 context.Set<Company>().Add(company);
 
-                await context.SaveChangesAsync();
+                await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
                 companyId = company.Id;
 
@@ -102,7 +102,7 @@ public sealed class LocationQueryPerformanceTests
                 context.Set<CompanyCustomer>()
                     .AddRange(memberships);
 
-                await context.SaveChangesAsync();
+                await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
                 locationIds.AddRange(
                     locations.Select(x => x.Id));
@@ -133,7 +133,7 @@ public sealed class LocationQueryPerformanceTests
                         });
                 }
 
-                await context.SaveChangesAsync();
+                await context.SaveChangesAsync(TestContext.Current.CancellationToken);
             }
 
             using var scope = CreateScope();
@@ -144,13 +144,11 @@ public sealed class LocationQueryPerformanceTests
             // Test 1: One location
             _counter.Reset();
 
-            var smallPage = await repository.GetAllAsync(
-                companyId,
-                new CleaningLocationParams
+            var smallPage = await repository.GetAllAsync(companyId, new CleaningLocationParams
                 {
                     PageNumber = 1,
                     PageSize = 1
-                });
+                }, TestContext.Current.CancellationToken);
 
             Assert.Equal(3, _counter.Count);
 
@@ -161,13 +159,11 @@ public sealed class LocationQueryPerformanceTests
             // Test 2: Twelve locations
             _counter.Reset();
 
-            var largePage = await repository.GetAllAsync(
-                companyId,
-                new CleaningLocationParams
+            var largePage = await repository.GetAllAsync(companyId, new CleaningLocationParams
                 {
                     PageNumber = 1,
                     PageSize = recordCount
-                });
+                }, TestContext.Current.CancellationToken);
 
             Assert.Equal(3, _counter.Count);
 
@@ -198,14 +194,11 @@ public sealed class LocationQueryPerformanceTests
             _counter.Reset();
 
             var smallCustomerPage =
-                await repository.GetCustomersAsync(
-                    companyId,
-                    locationIds[0],
-                    new LocationCustomerParams
+                await repository.GetCustomersAsync(companyId, locationIds[0], new LocationCustomerParams
                     {
                         PageNumber = 1,
                         PageSize = 1
-                    });
+                    }, TestContext.Current.CancellationToken);
 
             Assert.Equal(3, _counter.Count);
 
@@ -219,14 +212,11 @@ public sealed class LocationQueryPerformanceTests
             _counter.Reset();
 
             var largeCustomerPage =
-                await repository.GetCustomersAsync(
-                    companyId,
-                    locationIds[0],
-                    new LocationCustomerParams
+                await repository.GetCustomersAsync(companyId, locationIds[0], new LocationCustomerParams
                     {
                         PageNumber = 1,
                         PageSize = recordCount
-                    });
+                    }, TestContext.Current.CancellationToken);
 
             Assert.Equal(3, _counter.Count);
 
@@ -250,25 +240,27 @@ public sealed class LocationQueryPerformanceTests
         }
         finally
         {
+            // Cleanup must remain possible if the test itself was cancelled.
+            using var cleanupTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             if (companyId > 0)
             {
                 await using var context = Database.CreateDbContext();
 
                 await context.Set<CustomerLocationAccess>()
                     .Where(x => x.CompanyId == companyId)
-                    .ExecuteDeleteAsync();
+                    .ExecuteDeleteAsync(cancellationToken: cleanupTimeout.Token);
 
                 await context.Set<CleaningLocation>()
                     .Where(x => x.CompanyId == companyId)
-                    .ExecuteDeleteAsync();
+                    .ExecuteDeleteAsync(cancellationToken: cleanupTimeout.Token);
 
                 await context.Set<CompanyCustomer>()
                     .Where(x => x.CompanyId == companyId)
-                    .ExecuteDeleteAsync();
+                    .ExecuteDeleteAsync(cancellationToken: cleanupTimeout.Token);
 
                 await context.Set<Company>()
                     .Where(x => x.Id == companyId)
-                    .ExecuteDeleteAsync();
+                    .ExecuteDeleteAsync(cancellationToken: cleanupTimeout.Token);
             }
         }
     }

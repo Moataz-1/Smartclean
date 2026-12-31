@@ -19,10 +19,10 @@ jobs:
       matrix:
         scenario: [health, catalog-5, catalog-10, catalog-20]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
       - uses: grafana/setup-k6-action@v1
@@ -106,7 +106,7 @@ jobs:
               ;;
             *) exit 1 ;;
           esac
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: task20-${{ matrix.scenario }}

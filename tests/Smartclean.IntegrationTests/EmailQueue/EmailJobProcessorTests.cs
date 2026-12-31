@@ -38,7 +38,7 @@ public sealed class EmailJobProcessorTests : PostgreSqlIntegrationTestBase
         {
             var processor = processingScope.ServiceProvider
                 .GetRequiredService<EmailJobProcessor>();
-            result = await processor.ProcessAsync(job);
+            result = await processor.ProcessAsync(job, TestContext.Current.CancellationToken);
         }
 
         Assert.Equal(EmailJobResult.Sent, result);

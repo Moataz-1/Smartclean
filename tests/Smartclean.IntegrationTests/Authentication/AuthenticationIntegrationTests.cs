@@ -55,7 +55,7 @@ public sealed class AuthenticationIntegrationTests
 
         await using var context = Database.CreateDbContext();
         var job = await context.EmailJobs.AsNoTracking()
-            .SingleAsync(candidate => candidate.UserId == user.Id);
+            .SingleAsync(candidate => candidate.UserId == user.Id, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(EmailJobType.EmailConfirmation, job.Type);
         Assert.Equal(EmailJobStatus.Pending, job.Status);
         Assert.Null(job.RecipientEmail);
@@ -96,7 +96,7 @@ public sealed class AuthenticationIntegrationTests
 
         await using var verification = Database.CreateDbContext();
         Assert.False(await verification.Users
-            .AnyAsync(user => user.Email == email));
+            .AnyAsync(user => user.Email == email, cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public sealed class AuthenticationIntegrationTests
         {
             Assert.Empty(await context.EmailJobs.AsNoTracking()
                 .Where(job => job.UserId == user.Id)
-                .ToListAsync());
+                .ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
         }
 
         using (var retryScope = CreateScope())
@@ -163,7 +163,7 @@ public sealed class AuthenticationIntegrationTests
         Assert.NotNull(Redis.GetValue(cooldownKey));
         await using var verification = Database.CreateDbContext();
         var confirmationJob = await verification.EmailJobs.AsNoTracking()
-            .SingleAsync(job => job.UserId == user.Id);
+            .SingleAsync(job => job.UserId == user.Id, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(EmailJobType.EmailConfirmation, confirmationJob.Type);
         Assert.Equal(EmailJobStatus.Pending, confirmationJob.Status);
     }
@@ -308,7 +308,7 @@ public sealed class AuthenticationIntegrationTests
         await using var context = Database.CreateDbContext();
         var jobs = await context.EmailJobs.AsNoTracking()
             .Where(job => job.UserId == user.Id)
-            .ToListAsync();
+            .ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Single(jobs);
         Assert.Equal(EmailJobType.EmailConfirmation, jobs[0].Type);
         Assert.Empty(EmailService.Messages);
@@ -373,7 +373,7 @@ public sealed class AuthenticationIntegrationTests
         Assert.Empty(EmailService.Messages);
 
         await using var context = Database.CreateDbContext();
-        Assert.Equal(2, await context.EmailJobs.CountAsync());
+        Assert.Equal(2, await context.EmailJobs.CountAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     private sealed class ThrowingEmailQueueRepository

@@ -39,14 +39,12 @@ public sealed class CleaningLocationIntegrationTests
             var locationId = await CreateLocationAsync(
                 locations, companyA);
 
-            var location = await locations.GetByIdAsync(
-                companyA, locationId);
+            var location = await locations.GetByIdAsync(companyA, locationId, TestContext.Current.CancellationToken);
 
             Assert.NotNull(location);
             Assert.Equal(companyA, location.CompanyId);
 
-            var wrongCompany = await locations.GetByIdAsync(
-                companyB, locationId);
+            var wrongCompany = await locations.GetByIdAsync(companyB, locationId, TestContext.Current.CancellationToken);
 
             Assert.Null(wrongCompany);
         }
@@ -82,43 +80,35 @@ public sealed class CleaningLocationIntegrationTests
 
             Assert.Equal(
                 CleaningLocationWriteResult.Success,
-                await locations.SetStatusAsync(
-                    companyId, locationId, false));
+                await locations.SetStatusAsync(companyId, locationId, false, TestContext.Current.CancellationToken));
 
             Assert.Equal(
                 LocationAccessGrantResult.LocationInactive,
-                await locations.GrantAccessAsync(
-                    companyId, locationId, membershipId));
+                await locations.GrantAccessAsync(companyId, locationId, membershipId, TestContext.Current.CancellationToken));
 
             Assert.Equal(
                 CleaningLocationWriteResult.Success,
-                await locations.SetStatusAsync(
-                    companyId, locationId, true));
+                await locations.SetStatusAsync(companyId, locationId, true, TestContext.Current.CancellationToken));
 
             Assert.Equal(
                 CompanyWriteResult.Success,
-                await companies.SetStatusAsync(
-                    companyId, false));
+                await companies.SetStatusAsync(companyId, false, TestContext.Current.CancellationToken));
 
             Assert.Equal(
                 LocationAccessGrantResult.CompanyInactive,
-                await locations.GrantAccessAsync(
-                    companyId, locationId, membershipId));
+                await locations.GrantAccessAsync(companyId, locationId, membershipId, TestContext.Current.CancellationToken));
 
             Assert.Equal(
                 CompanyWriteResult.Success,
-                await companies.SetStatusAsync(
-                    companyId, true));
+                await companies.SetStatusAsync(companyId, true, TestContext.Current.CancellationToken));
 
             Assert.Equal(
                 LocationAccessGrantResult.Granted,
-                await locations.GrantAccessAsync(
-                    companyId, locationId, membershipId));
+                await locations.GrantAccessAsync(companyId, locationId, membershipId, TestContext.Current.CancellationToken));
 
             Assert.Equal(
                 LocationAccessGrantResult.AlreadyGranted,
-                await locations.GrantAccessAsync(
-                    companyId, locationId, membershipId));
+                await locations.GrantAccessAsync(companyId, locationId, membershipId, TestContext.Current.CancellationToken));
 
             await using var context = Database.CreateDbContext();
 
@@ -127,7 +117,7 @@ public sealed class CleaningLocationIntegrationTests
                 await context.Set<CustomerLocationAccess>()
                     .CountAsync(x =>
                         x.LocationId == locationId &&
-                        x.CompanyCustomerId == membershipId));
+                        x.CompanyCustomerId == membershipId, cancellationToken: TestContext.Current.CancellationToken));
         }
         finally
         {
@@ -168,23 +158,19 @@ public sealed class CleaningLocationIntegrationTests
 
             Assert.Equal(
                 LocationAccessGrantResult.CompanyCustomerNotFound,
-                await locations.GrantAccessAsync(
-                    companyA, locationA, membershipB));
+                await locations.GrantAccessAsync(companyA, locationA, membershipB, TestContext.Current.CancellationToken));
 
             Assert.Equal(
                 LocationAccessGrantResult.Granted,
-                await locations.GrantAccessAsync(
-                    companyA, locationA, membershipA));
+                await locations.GrantAccessAsync(companyA, locationA, membershipA, TestContext.Current.CancellationToken));
 
             Assert.Equal(
                 LocationAccessGrantResult.Granted,
-                await locations.GrantAccessAsync(
-                    companyB, locationB, membershipB));
+                await locations.GrantAccessAsync(companyB, locationB, membershipB, TestContext.Current.CancellationToken));
 
             Assert.Equal(
                 CompanyCustomerUnlinkResult.Removed,
-                await companies.UnlinkCustomerAsync(
-                    companyA, customer.Id));
+                await companies.UnlinkCustomerAsync(companyA, customer.Id, TestContext.Current.CancellationToken));
 
             await using var context = Database.CreateDbContext();
 
@@ -192,24 +178,23 @@ public sealed class CleaningLocationIntegrationTests
                 await context.Set<CustomerLocationAccess>()
                     .AnyAsync(x =>
                         x.CompanyId == companyA &&
-                        x.CompanyCustomerId == membershipA));
+                        x.CompanyCustomerId == membershipA, cancellationToken: TestContext.Current.CancellationToken));
 
             Assert.True(
                 await context.Set<CustomerLocationAccess>()
                     .AnyAsync(x =>
                         x.CompanyId == companyB &&
                         x.LocationId == locationB &&
-                        x.CompanyCustomerId == membershipB));
+                        x.CompanyCustomerId == membershipB, cancellationToken: TestContext.Current.CancellationToken));
 
             Assert.True(
-                await context.Users.AnyAsync(
-                    x => x.Id == customer.Id));
+                await context.Users.AnyAsync(x => x.Id == customer.Id, cancellationToken: TestContext.Current.CancellationToken));
 
             Assert.True(
                 await context.Set<CompanyCustomer>()
                     .AnyAsync(x =>
                         x.Id == membershipB &&
-                        x.CompanyId == companyB));
+                        x.CompanyId == companyB, cancellationToken: TestContext.Current.CancellationToken));
         }
         finally
         {

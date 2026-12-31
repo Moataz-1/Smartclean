@@ -115,8 +115,7 @@ public sealed class RoleAssignmentConcurrencyTests
 
         Assert.Equal(
             1,
-            await context.UserRoles.CountAsync(
-                role => role.UserId == target.Id));
+            await context.UserRoles.CountAsync(role => role.UserId == target.Id, cancellationToken: TestContext.Current.CancellationToken));
     }
 
     private sealed class RoleChangeGate

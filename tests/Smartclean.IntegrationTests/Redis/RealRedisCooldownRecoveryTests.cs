@@ -59,7 +59,7 @@ public sealed class RealRedisCooldownRecoveryTests : PostgreSqlIntegrationTestBa
         await using (var context = Database.CreateDbContext())
         {
             Assert.False(await context.EmailJobs.AsNoTracking()
-                .AnyAsync(job => job.UserId == user.Id));
+                .AnyAsync(job => job.UserId == user.Id, cancellationToken: TestContext.Current.CancellationToken));
         }
 
         using (var scope = CreateScope())
@@ -75,7 +75,7 @@ public sealed class RealRedisCooldownRecoveryTests : PostgreSqlIntegrationTestBa
         await using var verification = Database.CreateDbContext();
         Assert.Single(await verification.EmailJobs.AsNoTracking()
             .Where(job => job.UserId == user.Id)
-            .ToListAsync());
+            .ToListAsync(cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact]

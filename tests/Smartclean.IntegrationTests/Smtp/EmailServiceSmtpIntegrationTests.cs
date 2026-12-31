@@ -13,9 +13,9 @@ public sealed class EmailServiceSmtpIntegrationTests : IAsyncLifetime
 {
     private readonly LocalSmtpServerFixture server = new();
 
-    public Task InitializeAsync() => server.InitializeAsync();
+    public ValueTask InitializeAsync() => server.InitializeAsync();
 
-    public Task DisposeAsync() => server.DisposeAsync();
+    public ValueTask DisposeAsync() => server.DisposeAsync();
 
     [Fact]
     public async Task SendEmail_UsesTlsAuthenticationAndReceivesSmtpAcceptance()
@@ -23,7 +23,7 @@ public sealed class EmailServiceSmtpIntegrationTests : IAsyncLifetime
         server.Reset();
         var service = CreateEmailService();
 
-        await SendEmailWithDiagnosticsAsync(service);
+        await SendEmailWithDiagnosticsAsync(service, TestContext.Current.CancellationToken);
 
         var exchange = Assert.Single(server.Exchanges);
         Assert.True(exchange.Tls);
@@ -43,7 +43,7 @@ public sealed class EmailServiceSmtpIntegrationTests : IAsyncLifetime
         server.EnqueueScenario(new LocalSmtpScenario(DataResponseCode: statusCode));
 
         var exception = await Assert.ThrowsAsync<SmtpCommandException>(
-            () => SendEmailWithDiagnosticsAsync(CreateEmailService()));
+            () => SendEmailWithDiagnosticsAsync(CreateEmailService(), TestContext.Current.CancellationToken));
 
         Assert.Equal((SmtpStatusCode)statusCode, exception.StatusCode);
         var exchange = Assert.Single(server.Exchanges);
@@ -58,7 +58,7 @@ public sealed class EmailServiceSmtpIntegrationTests : IAsyncLifetime
         server.EnqueueScenario(new LocalSmtpScenario(RejectAuthentication: true));
 
         var exception = await Record.ExceptionAsync(
-            () => SendEmailWithDiagnosticsAsync(CreateEmailService()));
+            () => SendEmailWithDiagnosticsAsync(CreateEmailService(), TestContext.Current.CancellationToken));
 
         Assert.NotNull(exception);
         Assert.IsAssignableFrom<MailKit.Security.AuthenticationException>(exception);
@@ -78,7 +78,7 @@ public sealed class EmailServiceSmtpIntegrationTests : IAsyncLifetime
             DisconnectBeforeGreeting: true));
 
         var exception = await Record.ExceptionAsync(
-            () => SendEmailWithDiagnosticsAsync(CreateEmailService()));
+            () => SendEmailWithDiagnosticsAsync(CreateEmailService(), TestContext.Current.CancellationToken));
 
         Assert.NotNull(exception);
         Assert.True(
@@ -107,7 +107,7 @@ public sealed class EmailServiceSmtpIntegrationTests : IAsyncLifetime
             FinalResponseDelay: TimeSpan.FromSeconds(16)));
 
         var exception = await Record.ExceptionAsync(
-            () => SendEmailWithDiagnosticsAsync(CreateEmailService()));
+            () => SendEmailWithDiagnosticsAsync(CreateEmailService(), TestContext.Current.CancellationToken));
 
         Assert.NotNull(exception);
         Assert.True(
@@ -122,7 +122,7 @@ public sealed class EmailServiceSmtpIntegrationTests : IAsyncLifetime
         server.EnqueueScenario(new LocalSmtpScenario(
             DisconnectAfterAcceptance: true));
 
-        await SendEmailWithDiagnosticsAsync(CreateEmailService());
+        await SendEmailWithDiagnosticsAsync(CreateEmailService(), TestContext.Current.CancellationToken);
 
         var exchange = Assert.Single(server.Exchanges);
         Assert.True(exchange.Accepted);

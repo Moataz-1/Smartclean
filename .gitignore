@@ -33,3 +33,5 @@ TestResults/
 
 # Local logs
 *.log
+__pycache__/
+*.pyc
