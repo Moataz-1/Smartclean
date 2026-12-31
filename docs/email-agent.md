@@ -60,3 +60,62 @@ Lokale Ausführung: `dotnet test --solution Smartclean.sln --configuration Relea
 - Google Play (https://support.google.com/googleplay/android-developer/answer/10144311 und https://support.google.com/googleplay/android-developer/answer/13327111): Datenschutzerklärung, Data Safety, bei Kontoerstellung Löschpfad in App sowie externer Web-Link und angemessene Datenlöschung, korrekte Angaben zu SDKs/Datenweitergabe.
 - Die vorhandene Benutzerverwaltung löscht Konten administrativ; eine selbst bedienbare Kontolöschanfrage für Kunden/Mitarbeiter muss noch separat mit den CleanCheck-Aufbewahrungsregeln umgesetzt werden. Native/mobile Cookie/CSRF-Integration und sichere Speicherung von Sitzungsdaten mit Angular/Capacitor bzw. gewähltem Mobile-Stack separat auf echten Geräten prüfen; Backend allein garantiert keine App-Store-Abnahme. Kein KI- oder Mail-Zugriff von Mitarbeiter-/Kundenrollen. Gegebenenfalls Assistent nur in interner Admin-Webanwendung.
 - Betriebsfreigabe: Wiederherstellung inkl. Schlüsselbackup, Netzwerk-/Host-Härtung, Pakete/OS-/PDF-Tool-Patches, Monitoring ohne personenbezogene Payloads, Datenschutz-Audit, tatsächliche Lastmessung.
+
+## Gemini: kostenloses lokales Entwicklungsprofil (31.12.2026)
+
+Die bestehende OpenAI-Konfiguration bleibt Standard, deaktiviert und unverändert. Neu:
+`EmailAgent:Provider=Gemini` verwendet ausschließlich die stabile Google Interactions API
+(`POST https://generativelanguage.googleapis.com/v1/interactions`) mit Modell
+`gemini-3.1-flash-lite`, JSON-Schema, `store=false`, deaktivierten Cache-Schreibvorgängen,
+ohne Tools, ohne Gesprächshistorie, ohne Hintergrundausführung. Keine automatische Wiederholung
+oder Umschaltung auf einen anderen Anbieter bei Fehlern. Der bisherige Datenschutz-Review,
+die Belegprüfung, die Fristvalidierung und das persistierte Tageslimit bleiben unverändert.
+
+Der kostenlose Schlüssel muss selbst in einem **nicht mit Cloud Billing verbundenen**
+Google-Projekt über https://aistudio.google.com/apikey erstellt werden. Er gehört niemals ins Git,
+in Angular, in eine URL, in ein Ticket oder in einen Chat. Verfügbarkeit und Gratis-Kontingent
+des Modells im eigenen Google-Projekt prüfen. Die lokale Integration kann nicht erkennen,
+ob der Schlüssel zu einem abrechnenden Projekt gehört. Kein echtes Postfach und keine realen
+Kunden-, Vertrags-, Rechnungs- oder Mitarbeiterdaten für die Entwicklungsversuche verwenden.
+`store=false` ist keine Löschgarantie oder EU-Residenz. Google-API-Nutzungsbedingungen:
+https://ai.google.dev/gemini-api/terms (insbesondere Bezahlpflicht beim Bereitstellen von
+API-Clients an Nutzer im EWR, der Schweiz und dem Vereinigten Königreich).
+
+Gemini wird im regulären Anbieter nur zugelassen, wenn die tatsächliche ASP.NET-Hostumgebung
+`Development` ist, `EmailAgent:CloudEnabled=true`, `EmailAgent:Provider=Gemini`,
+`EmailAgent:GeminiSyntheticDataOnly=true`, `EmailAgent:CloudRegion=Global`,
+`EmailAgent:GeminiModel=gemini-3.1-flash-lite`, `EmailAgent:MailboxSyncEnabled=false`
+und `EmailAgent:SendingEnabled=false` gesetzt sind. Das bedeutet eine ausdrückliche
+Bestätigung durch den Entwickler, dass nur synthetische Daten verwendet werden, keine
+automatische Anonymisierungsbescheinigung. Eine getrennte Testdatenbank verwenden,
+keine Kopie eines echten Postfachs. Ohne diese Freigaben findet kein Gemini-Aufruf statt.
+In Produktion, Staging und ohne gültige Hostumgebung wird Gemini abgelehnt.
+
+### Einzelner echter Testaufruf nach Erstellen des Schlüssels (PowerShell)
+
+Der folgende isolierte Probe-Aufruf verwendet ausschließlich einen fest eingebauten erfundenen
+Angebotstext, dieselbe Provider-Klasse wie die API, kein Postfach und keine Datenbank.
+Er benötigt einen Schlüssel aus einem kostenlosen Projekt; es wird genau ein Request versucht.
+Die Eingabe wird nicht angezeigt und der temporäre Prozesswert anschließend entfernt.
+
+```powershell
+cd D:\Smartclean
+& {
+    $secret = Read-Host "Gemini-Testschlüssel (kostenloses Projekt)" -AsSecureString
+    if ($secret.Length -eq 0) { throw "Testschlüssel fehlt" }
+    try {
+        $env:EmailAgent__GeminiApiKey = [System.Net.NetworkCredential]::new("", $secret).Password
+        dotnet run --project .\tests\emailagent\GeminiProbe\Smartclean.GeminiProbe.csproj --configuration Release -- --live-synthetic
+        if ($LASTEXITCODE -ne 0) { throw "Gemini-Test fehlgeschlagen." }
+    }
+    finally {
+        Remove-Item Env:EmailAgent__GeminiApiKey -ErrorAction SilentlyContinue
+        $secret.Dispose()
+    }
+}
+```
+
+Der automatisierte CI-Test nutzt ausschließlich lokale simulierte HTTP-Antworten und testet den
+Probe-Start ohne Live-Argument. Er erzeugt keine echten API-Aufrufe und benötigt keinen Schlüssel.
+Erst ein erfolgreicher echter Probe-Aufruf bestätigt Schlüssel, Modell und tatsächliche API-Kompatibilität;
+die Qualität mit mehreren synthetischen Testfällen und die Datenschutzfreigabe bleiben getrennt.

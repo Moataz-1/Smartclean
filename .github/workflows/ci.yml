@@ -128,9 +128,12 @@ jobs:
               git diff -- tests/ > "$RUNNER_TEMP/smartclean-ci-results/xunit-cancellation-review.patch"
               exit 1
             fi
+            dotnet build tests/emailagent/GeminiProbe/Smartclean.GeminiProbe.csproj --configuration Release -warnaserror
+            # The probe must never contact Gemini in CI (no key and no live argument).
+            dotnet run --project tests/emailagent/GeminiProbe/Smartclean.GeminiProbe.csproj --configuration Release --no-build
             mkdir -p "$RUNNER_TEMP/trx"
-            dotnet test --project tests/Smartclean.UnitTests/Smartclean.UnitTests.csproj --configuration Release --no-build -- --results-directory "$RUNNER_TEMP/trx" --minimum-expected-tests 82 --report-trx --report-trx-filename unit.trx --zero-tests-policy strict
-            dotnet test --project tests/Smartclean.IntegrationTests/Smartclean.IntegrationTests.csproj --configuration Release --no-build -- --results-directory "$RUNNER_TEMP/trx" --minimum-expected-tests 166 --report-trx --report-trx-filename integration.trx --zero-tests-policy strict
+            dotnet test --project tests/Smartclean.UnitTests/Smartclean.UnitTests.csproj --configuration Release --no-build -- --results-directory "$RUNNER_TEMP/trx" --minimum-expected-tests 120 --report-trx --report-trx-filename unit.trx --zero-tests-policy strict
+            dotnet test --project tests/Smartclean.IntegrationTests/Smartclean.IntegrationTests.csproj --configuration Release --no-build -- --results-directory "$RUNNER_TEMP/trx" --minimum-expected-tests 169 --report-trx --report-trx-filename integration.trx --zero-tests-policy strict
             python3 - "$RUNNER_TEMP/trx" <<'PY' | tee "$RUNNER_TEMP/smartclean-ci-results/test-summary.txt"
           import pathlib, sys, xml.etree.ElementTree as ET
           summaries = []
@@ -143,7 +146,7 @@ jobs:
               if failed or passed != total:
                   raise SystemExit("Tests failed or were skipped")
               summaries.append((total, passed))
-          if len(summaries) != 2 or sum(x[0] for x in summaries) < 256 or min(x[0] for x in summaries) < 82 or max(x[0] for x in summaries) < 166:
+          if len(summaries) != 2 or sum(x[0] for x in summaries) < 289 or min(x[0] for x in summaries) < 120 or max(x[0] for x in summaries) < 169:
               raise SystemExit("Regression suite missing tests")
           print(f"PASS: {sum(x[1] for x in summaries)} tests in {len(summaries)} test projects")
           PY

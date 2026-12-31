@@ -48,6 +48,7 @@ public static class RepositoryServiceExtensions
         services.AddScoped<AgentWorkflow>();
         services.AddScoped<ILocalPdfExtractor, LocalPdfExtractor>();
         services.AddHttpClient<IEmailAnalysisProvider, CloudEmailAnalysisProvider>()
+            .RedactLoggedHeaders(_ => true)
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services.AddScoped<IContractFinanceWorkflow, ContractFinanceRepository>();
         services.AddScoped<ICleaningWorkflow, CleaningWorkflowRepository>();
