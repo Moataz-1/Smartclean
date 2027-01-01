@@ -11,7 +11,8 @@ public sealed record MarketPolicyRequest(
     bool Approved,
     [Range(1, 90)] int RetentionDays,
     [Required, StringLength(700, MinimumLength = 1)] string TermsReference,
-    bool ConfirmSourceRights);
+    bool ConfirmSourceRights,
+    bool AllowDerivedAnalysis = false);
 
 public sealed record MarketImportRow(
     Guid OrganizationKey, Guid SiteKey, Guid RecordKey,

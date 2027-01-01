@@ -2,7 +2,7 @@ using Smartclean.Contracts.DTO.MarketIntelligence;
 
 namespace Smartclean.Application.Interfaces.MarketIntelligence;
 
-public interface IMarketIntelligence
+public partial interface IMarketIntelligence
 {
     Task<MarketCatalog> GetCatalogAsync(CancellationToken ct);
     Task SetPolicyAsync(string sourceCode, MarketPolicyRequest request, string actor, CancellationToken ct);

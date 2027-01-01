@@ -9,9 +9,11 @@ using Smartclean.infrastructure.Data;
 
 namespace Smartclean.infrastructure.Repositories.MarketIntelligence;
 
-public sealed class MarketIntelligenceRepository(
-    AppDbContext context, MarketSettings settings, IMarketAnalysisProvider provider) : IMarketIntelligence
+public sealed partial class MarketIntelligenceRepository(
+    AppDbContext context, MarketSettings settings, IMarketAnalysisProvider provider, IMarketDataSource? dataSource = null) : IMarketIntelligence
 {
+    private MarketSettings WorkflowSettings => settings;
+    private IMarketDataSource WorkflowSource => dataSource ?? new SyntheticMarketDataSource();
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private const string Fields = """["name","sector","website","service","label","city","region"]""";
 
@@ -100,6 +102,7 @@ public sealed class MarketIntelligenceRepository(
     {
         ValidateActor(actor);
         if (sourceCode is not ("manual" or "synthetic") ||
+            (request.AllowDerivedAnalysis && sourceCode != "synthetic") ||
             (request.Approved && (!SourceEnabled(sourceCode) || !request.ConfirmSourceRights)))
             throw Forbidden();
         if (request.RetentionDays is < 1 or > 90) throw new MarketFailure(400, "Aufbewahrung: 1 bis 90 Tage.");
@@ -112,22 +115,32 @@ public sealed class MarketIntelligenceRepository(
         if (id is not int sourceId) throw Missing();
         await Execute(c, tx, """
             INSERT INTO marketintelligence.source_policies
-                (source_id,version,decision,allow_collection,allow_storage,max_retention_days,
+                (source_id,version,decision,allow_collection,allow_storage,allow_derived_analysis,max_retention_days,
                  permitted_fields,terms_reference,reviewed_at_utc,reviewed_by,valid_until_utc)
             SELECT @id,max(version)+1,CASE WHEN @approved THEN 'approved' ELSE 'blocked' END,
-                @approved,@approved,CASE WHEN @approved THEN @days ELSE NULL END,
+                @approved,@approved,(@approved AND @derived),CASE WHEN @approved THEN @days ELSE NULL END,
                 CASE WHEN @approved THEN CAST(@fields AS jsonb) ELSE '[]'::jsonb END,
                 @terms,now(),@actor,now()+make_interval(days=>@days)
             FROM marketintelligence.source_policies WHERE source_id=@id;
             UPDATE marketintelligence.sources SET enabled=@approved WHERE id=@id;
             """, ct, ("id",sourceId),("approved",request.Approved),("days",request.RetentionDays),
-            ("fields",Fields),("terms",terms),("actor",actor));
+            ("fields",request.AllowDerivedAnalysis ? WorkflowFields : Fields),("derived",request.AllowDerivedAnalysis),("terms",terms),("actor",actor));
         await tx.CommitAsync(ct);
     }
 
     private sealed record Policy(int SourceId, long PolicyId, int RetentionDays);
 
-    public async Task<MarketImportResult> ImportAsync(MarketImportRequest request, string actor, CancellationToken ct)
+    public Task<MarketImportResult> ImportAsync(MarketImportRequest request, string actor, CancellationToken ct) =>
+        ImportCoreAsync(request, actor, true, ct);
+
+    public Task<MarketImportResult> ImportLeadsAsync(MarketImportRequest request, string actor, CancellationToken ct)
+    {
+        RequireSyntheticWorkflow();
+        if (request.SourceCode != "synthetic") throw Forbidden();
+        return ImportCoreAsync(request, actor, false, ct);
+    }
+
+    private async Task<MarketImportResult> ImportCoreAsync(MarketImportRequest request, string actor, bool competitor, CancellationToken ct)
     {
         ValidateActor(actor);
         request = MarketInput.Validate(request);
@@ -143,13 +156,14 @@ public sealed class MarketIntelligenceRepository(
             SELECT source_id,id,max_retention_days FROM (
               SELECT * FROM marketintelligence.source_policies WHERE source_id=@id ORDER BY version DESC LIMIT 1
             ) p WHERE decision='approved' AND allow_collection AND allow_storage
-                AND valid_until_utc>now() AND permitted_fields @> CAST(@fields AS jsonb)
-            """,r=>new Policy(r.GetInt32(0),r.GetInt64(1),r.GetInt32(2)),ct,("id",sourceId),("fields",Fields));
+                AND valid_until_utc>now() AND (@competitor OR allow_derived_analysis) AND permitted_fields @> CAST(@fields AS jsonb)
+            """,r=>new Policy(r.GetInt32(0),r.GetInt64(1),r.GetInt32(2)),ct,("id",sourceId),("fields",Fields),("competitor",competitor));
         if (policies.Count != 1) throw Forbidden();
         var policy = policies[0];
         var regions = (await Query(c,tx,"SELECT code,id FROM marketintelligence.regions WHERE enabled",
             r=>(r.GetString(0),r.GetInt32(1)),ct)).ToDictionary(x=>x.Item1,x=>x.Item2,StringComparer.Ordinal);
-        var sectors = (await Query(c,tx,"SELECT code FROM marketintelligence.sectors",r=>r.GetString(0),ct)).ToHashSet(StringComparer.Ordinal);
+        var sectors = (await Query(c,tx,"SELECT code FROM marketintelligence.sectors WHERE @competitor OR targeted",
+            r=>r.GetString(0),ct,("competitor",competitor))).ToHashSet(StringComparer.Ordinal);
         int created=0, repeated=0;
         // One source lock prevents concurrent source-identity or record duplication;
         // cross-source candidate races are also serialized by a transaction-scoped lock.
@@ -158,6 +172,9 @@ public sealed class MarketIntelligenceRepository(
         {
             if (!regions.TryGetValue(row.RegionCode,out var regionId) || !sectors.Contains(row.SectorCode))
                 throw new MarketFailure(400,"Unbekannte Region oder Branche.");
+            if (!competitor && row.Website is not null &&
+                !new Uri(row.Website).Host.EndsWith(".invalid",StringComparison.OrdinalIgnoreCase))
+                throw new MarketFailure(400,"Für synthetische Akquise nur fiktive .invalid-Webseiten.");
             var normalized = MarketInput.NormalizeName(row.Name);
             if (normalized.Length is 0 or > 250) throw new MarketFailure(400,"Ungültiger Firmenname.");
             var facts = JsonSerializer.Serialize(row, JsonOptions);
@@ -165,9 +182,11 @@ public sealed class MarketIntelligenceRepository(
             var externalKey = row.OrganizationKey.ToString("D");
             var previous = await Scalar(c,tx,"""
                 SELECT facts=CAST(@facts AS jsonb) AND source_policy_id=@policy
-                    AND expires_at_utc>now() AND status='verified'
+                    AND expires_at_utc>now() AND status='verified' AND kind='business_fact'
+                    AND ((@competitor AND EXISTS(SELECT 1 FROM marketintelligence.competitors cp WHERE cp.organization_id=evidence.organization_id))
+                         OR (NOT @competitor AND EXISTS(SELECT 1 FROM marketintelligence.leads ld WHERE ld.site_id=evidence.site_id)))
                 FROM marketintelligence.evidence WHERE source_id=@source AND record_key=@record
-                """,ct,("facts",facts),("policy",policy.PolicyId),("source",sourceId),("record",recordKey));
+                """,ct,("facts",facts),("policy",policy.PolicyId),("source",sourceId),("record",recordKey),("competitor",competitor));
             if (previous is bool equal)
             {
                 if (!equal) throw Conflict("Datensatzkennung bereits verwendet. Für eine neue Prüfung eine neue Kennung verwenden.");
@@ -209,9 +228,15 @@ public sealed class MarketIntelligenceRepository(
                     INSERT INTO marketintelligence.source_identities
                         (source_id,external_key,source_policy_id,organization_id,expires_at_utc)
                     VALUES (@source,@key,@policy,@org,now()+make_interval(days=>@days));
-                    INSERT INTO marketintelligence.competitors (organization_id) VALUES (@org);
-                    """,ct,("source",sourceId),("key",externalKey),("policy",policy.PolicyId),("org",orgId),("days",policy.RetentionDays));
+                        """,ct,("source",sourceId),("key",externalKey),("policy",policy.PolicyId),("org",orgId),("days",policy.RetentionDays));
             }
+            if (competitor && await Scalar(c,tx,"SELECT EXISTS(SELECT 1 FROM marketintelligence.leads WHERE organization_id=@org)",
+                ct,("org",orgId)) is true) throw Conflict("Akquise-Kandidat wird nicht automatisch als Wettbewerber aufgenommen.");
+            if (competitor)
+                await Execute(c,tx,"INSERT INTO marketintelligence.competitors(organization_id) VALUES(@org) ON CONFLICT DO NOTHING",
+                    ct,("org",orgId));
+            else if (await Scalar(c,tx,"SELECT EXISTS(SELECT 1 FROM marketintelligence.competitors WHERE organization_id=@org)",
+                ct,("org",orgId)) is true) throw Conflict("Wettbewerber wird nicht automatisch als Akquise-Kandidat aufgenommen.");
             var allowedSite = await Scalar(c,tx,"""
                 SELECT EXISTS(SELECT 1 FROM marketintelligence.organization_sites WHERE organization_id=@org AND site_key=@key)
                     OR (SELECT count(*) FROM marketintelligence.organization_sites WHERE organization_id=@org)<100
@@ -237,6 +262,18 @@ public sealed class MarketIntelligenceRepository(
                 UNION ALL
                 SELECT @org,@site,@id,field FROM unnest(ARRAY['label','city','region']) AS field
                 """,ct,("org",orgId),("site",siteId),("id",evidenceId));
+            if (!competitor)
+            {
+                var leadId=await Scalar(c,tx,"""
+                    INSERT INTO marketintelligence.leads(organization_id,site_id) VALUES(@org,@site)
+                    ON CONFLICT(site_id) DO NOTHING RETURNING id
+                    """,ct,("org",orgId),("site",siteId));
+                if (leadId is long lead)
+                    await Execute(c,tx,"""
+                        INSERT INTO marketintelligence.lead_events(lead_id,revision,status,contact_blocked,reason,actor)
+                        VALUES(@lead,0,'new',false,'Geprüfte synthetische Erfassung',@actor)
+                        """,ct,("lead",lead),("actor",actor));
+            }
             created++;
         }
         await tx.CommitAsync(ct);

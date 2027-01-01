@@ -41,6 +41,17 @@ public sealed class GermanSwaggerLabels : IOperationFilter, ISchemaFilter
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["sourceCode"] = "Kennung der freigegebenen Datenquelle.",
+            ["allowDerivedAnalysis"] = "Erlaubnis zur lokalen Ableitung aus explizit freigegebenen synthetischen Daten.",
+            ["categories"] = "Geprüfte Kategorien eines fiktiven negativen Bewertungssignals.",
+            ["confirmBusinessContactRights"] = "Bestätigung der konkreten Rechte an den fiktiven Geschäftskontakten.",
+            ["toExclusive"] = "Exklusives Ende des Analysezeitraums in Europe/Berlin.",
+            ["leadId"] = "Kennung des Standort-Akquise-Kandidaten.",
+            ["contactBlocked"] = "Dauerhafte Kontaktsperre bei dokumentiertem Widerspruch.",
+            ["taxBasis"] = "Steuerbasis net, gross oder unknown; nicht vermischen.",
+            ["priceBasis"] = "Vergleichbare Preisbasis pro Stunde, Monat, Besuch, Fläche oder Festpreis.",
+            ["capacityFit"] = "Belegte Kapazitätspassung fit, not_fit oder unknown.",
+            ["publicBusinessEmail"] = "Fiktive freigegebene Geschäftsadresse mit .invalid-Domain.",
+            ["publicBusinessPhone"] = "Fiktive freigegebene Telefonnummer im Testformat.",
             ["organizationKey"] = "Stabile UUID des Unternehmens in der Quelle.",
             ["siteKey"] = "Stabile UUID des Standorts.",
             ["recordKey"] = "UUID der unveränderlichen Erfassung.",

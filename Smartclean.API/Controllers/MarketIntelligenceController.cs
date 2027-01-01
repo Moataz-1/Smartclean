@@ -15,8 +15,9 @@ namespace Smartclean.API.Controllers;
 [Authorize(AuthenticationSchemes = JwtBearerDefaults.AuthenticationScheme, Roles = AppRoles.SuperAdmin)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [RequestSizeLimit(131072)]
-public sealed class MarketIntelligenceController(IMarketIntelligence market) : ControllerBase
+public sealed partial class MarketIntelligenceController(IMarketIntelligence market) : ControllerBase
 {
+    private IMarketIntelligence Workflow => market;
     private string Actor => User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
     private ObjectResult Failure(MarketFailure e) =>
         StatusCode(e.Status, new { statusCode = e.Status, statusMessage = e.Message });
