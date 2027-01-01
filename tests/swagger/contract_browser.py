@@ -698,12 +698,78 @@ def run(browser):
     finally:
         admin.close()
 
+def run_auftrag(browser):
+    import uuid
+    root = "/api/auftrag-finder"
+    visitor = Swagger(browser)
+    try:
+        visitor.call("Auftragssuche erfordert Anmeldung", "GET", root+"/catalog", 401)
+        visitor.login("http-admin@example.invalid")
+        visitor.call("Auftragssuche nur SuperAdmin", "GET", root+"/catalog", 403)
+    finally:
+        visitor.close()
+    admin = Swagger(browser)
+    try:
+        admin.login("auftrag-superadmin@example.invalid")
+        catalog, _ = admin.call("Quellen standardmäßig deaktiviert", "GET", root+"/catalog", 200)
+        assert all(not x["enabled"] for x in catalog["sources"])
+        key = str(uuid.uuid4())
+        row = dict(recordKey=key, externalKey="test-"+key, procurementReference="TEST-"+key,
+                   title="Fiktive Büroreinigung", issuer="Fiktiver Auftraggeber", regionCode="gifhorn", city="Gifhorn",
+                   sectorCode="office", cpvCode="90919200", deadlineUtc=(datetime.now(ZoneInfo("UTC"))+timedelta(days=14)).isoformat(),
+                   contractMonths=6, weeklyHours=10, requirementsKnown=True, requirements=[], publishedBudget=1000,
+                   currency="EUR", taxBasis="net", budgetBasis="total", sourceUrl="https://example.invalid/test", sourceReference="Testbeleg")
+        batch = dict(sourceCode="synthetic", confirmSourceRights=True, rows=[row])
+        admin.call("Nicht freigegebener Import", "POST", root+"/opportunities/import", 403, body=batch)
+        policy = root+"/sources/{sourceCode}/policy"
+        approval = dict(approved=True, retentionDays=30, termsReference="Synthetische Freigabe", confirmSourceRights=True)
+        admin.call("Synthetische Quelle freigeben", "PUT", policy, 204, params={"sourceCode":"synthetic"}, body=approval)
+        admin.call("Kapazität festlegen", "PUT", root+"/criteria", 204,
+                   body={"maxContractMonths":6,"maxWeeklyHours":40,"minDeadlineDays":7,"revision":0})
+        imported, _ = admin.call("Fiktive Ausschreibung importieren", "POST", root+"/opportunities/import", 200, body=batch)
+        assert imported["created"] == 1
+        repeated, _ = admin.call("Import wiederholen ohne Dublette", "POST", root+"/opportunities/import", 200, body=batch)
+        assert repeated["repeated"] == 1
+        page, _ = admin.call("Aktuelle geeignete Ausschreibung", "GET", root+"/opportunities", 200, query={"eligibility":"eligible"})
+        assert page["totalCount"] == 1
+        item = page["data"][0]
+        assert item["score"]["total"] == 100 and item["score"]["profitability"] == "not_calculated"
+        params = {"id":item["id"]}
+        path = root+"/opportunities/{id}"
+        state = dict(evidenceId=item["evidenceId"],revision=item["revision"],status="review",contactBlocked=False,reason="Manuelle Prüfung")
+        admin.call("Manueller Prüfstatus", "PUT", path+"/status", 204, params=params, body=state)
+        state.update(revision=item["revision"]+1,status="shortlisted")
+        admin.call("Manuell vormerken", "PUT", path+"/status", 204, params=params, body=state)
+        draft, _ = admin.call("Unversendeten Entwurf erzeugen", "POST", path+"/drafts", 200, params=params,
+                              body={"evidenceId":item["evidenceId"],"revision":item["revision"]+2})
+        assert draft["decision"] == "draft"
+        decision, _ = admin.call("Entwurf manuell entscheiden", "PUT", root+"/drafts/{id}/decision", 200,
+                                 params={"id":draft["id"]},body={"decision":"approved"})
+        assert decision["decision"] == "approved"
+        analysis = dict(evidenceId=item["evidenceId"],idempotencyKey=str(uuid.uuid4()))
+        result, _ = admin.call("Synthetische Analyse ohne Preiskalkulation", "POST", path+"/analysis", 200, params=params, body=analysis)
+        assert result["recommendation"] == "shortlist"
+        admin.call("Idempotente Analyse", "POST", path+"/analysis", 200, params=params, body=analysis)
+        analysis["idempotencyKey"] = str(uuid.uuid4())
+        admin.call("Analyse-Tageslimit", "POST", path+"/analysis", 429, params=params, body=analysis)
+        admin.call("Zeitplan standardmäßig inaktiv", "POST", root+"/runs/daily", 204)
+        alerts, _ = admin.call("Hinweis abrufen", "GET", root+"/alerts", 200)
+        admin.call("Hinweis gelesen", "PUT", root+"/alerts/{id}/seen", 204, params={"id":alerts["data"][0]["id"]})
+        approval.update(approved=False, confirmSourceRights=False)
+        admin.call("Quelle sperren", "PUT", policy, 204, params={"sourceCode":"synthetic"}, body=approval)
+        admin.call("Gesperrter Beleg unsichtbar", "GET", path, 404, params=params)
+        retained, _ = admin.call("Gesperrte Belege löschen", "POST", root+"/retention", 200)
+        assert retained["opportunitiesRemoved"] == 1
+    finally:
+        admin.close()
+
 try:
     with sync_playwright() as playwright:
         channel = os.environ.get("SMARTCLEAN_SWAGGER_BROWSER_CHANNEL")
         browser = playwright.chromium.launch(headless=True, **({"channel": channel} if channel else {}))
         try:
             run(browser)
+            run_auftrag(browser)
         finally:
             browser.close()
     print(f"PASS: {len(RESULTS)} actual Swagger UI Execute requests; every expected HTTP status and data assertion passed.", flush=True)
