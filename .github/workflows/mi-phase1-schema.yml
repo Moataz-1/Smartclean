@@ -26,11 +26,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 2
       - name: Validate isolated PostgreSQL schema design (synthetic only)
         shell: bash
         run: |
           set -euo pipefail
-          git show --format= --check HEAD
+          git diff --check HEAD^ HEAD -- docs/market-intelligence tests/marketintelligence .github/workflows/mi-phase1-schema.yml
           container=smartclean-mi-design
           trap 'docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
           password=$(openssl rand -hex 24)
