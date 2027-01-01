@@ -722,6 +722,13 @@ def run_market(browser):
         assert result["createdRecords"] == 1
         result,_ = superadmin.call("Import wiederholen", "POST", root+"/competitors/import", 200,body=request)
         assert result["repeatedRecords"] == 1
+        csv = "organizationKey,siteKey,recordKey,name,sectorCode,regionCode,siteLabel,city,website,services,sourceReference\n"
+        csv += ",".join(str(row.get(k, "")) for k in ("organizationKey","siteKey","recordKey","name","sectorCode","regionCode","siteLabel","city","website","services","sourceReference"))
+        csv_request = dict(sourceCode="synthetic",confirmSourceRights=True,csv=csv)
+        preview,_ = superadmin.call("CSV prüfen", "POST", root+"/competitors/csv-preview", 200,body=csv_request)
+        assert len(preview["rows"]) == 1 and preview["rows"][0]["recordKey"] == row["recordKey"]
+        imported,_ = superadmin.call("CSV idempotent importieren", "POST", root+"/competitors/csv-import", 200,body=csv_request)
+        assert imported["repeatedRecords"] == 1
         page,_ = superadmin.call("Wettbewerberübersicht", "GET", root+"/competitors", 200)
         assert page["totalCount"] == 1 and page["data"][0]["name"] == row["name"]
         org = page["data"][0]

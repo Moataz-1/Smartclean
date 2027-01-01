@@ -7,6 +7,9 @@ using Smartclean.Domain.Constants;
 
 namespace Smartclean.UnitTests;
 
+// Compatible with xUnit v2 and the independent v3 upgrade branch.
+#pragma warning disable xUnit1051
+
 public sealed class MarketIntelligenceTests
 {
     private static MarketImportRow Row() => new(Guid.NewGuid(),Guid.NewGuid(),Guid.NewGuid(),

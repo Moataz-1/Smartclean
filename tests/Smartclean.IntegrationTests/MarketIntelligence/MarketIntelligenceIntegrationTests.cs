@@ -8,8 +8,12 @@ using Smartclean.IntegrationTests.Fixtures;
 
 namespace Smartclean.IntegrationTests.MarketIntelligence;
 
+// The unmerged Email-Agent branch upgrades xUnit v2 to v3. These tests
+// deliberately use explicit cancellation tokens and no version-specific lifetime hooks.
+#pragma warning disable xUnit1051
+
 [Collection(PostgreSqlIntegrationCollection.Name)]
-public sealed class MarketIntelligenceIntegrationTests(PostgreSqlDatabaseFixture database) : IAsyncLifetime
+public sealed class MarketIntelligenceIntegrationTests(PostgreSqlDatabaseFixture database)
 {
     private static readonly CancellationToken Ct=CancellationToken.None;
     private static MarketIntelligenceRepository Repo(AppDbContext context, int limit=5, bool enabled=true) =>
@@ -20,7 +24,7 @@ public sealed class MarketIntelligenceIntegrationTests(PostgreSqlDatabaseFixture
     private static Task Approve(MarketIntelligenceRepository repo) =>
         repo.SetPolicyAsync("synthetic",new(true,10,"Synthetische Rechteprüfung",true),"test-superadmin",Ct);
 
-    public async Task InitializeAsync()
+    private async Task ResetAsync()
     {
         await using var db=database.CreateDbContext();
         await db.Database.ExecuteSqlRawAsync("""
@@ -32,11 +36,11 @@ public sealed class MarketIntelligenceIntegrationTests(PostgreSqlDatabaseFixture
             UPDATE marketintelligence.sources SET enabled=false;
             """,Ct);
     }
-    public Task DisposeAsync()=>Task.CompletedTask;
 
     [Fact]
     public async Task SourcesDefaultDeniedAndGifhornFirst()
     {
+        await ResetAsync();
         await using var db=database.CreateDbContext();
         var repo=Repo(db);
         var catalog=await repo.GetCatalogAsync(Ct);
@@ -51,6 +55,7 @@ public sealed class MarketIntelligenceIntegrationTests(PostgreSqlDatabaseFixture
     [Fact]
     public async Task ImportDeduplicatesAndSupportsMultipleSitesAndPriority()
     {
+        await ResetAsync();
         await using var db=database.CreateDbContext();
         var repo=Repo(db);
         await Approve(repo);
@@ -76,6 +81,7 @@ public sealed class MarketIntelligenceIntegrationTests(PostgreSqlDatabaseFixture
     [Fact]
     public async Task BatchIsAtomicAndActiveRevisionPreventsLostUpdate()
     {
+        await ResetAsync();
         await using var db=database.CreateDbContext();
         var repo=Repo(db);
         await Approve(repo);
@@ -93,6 +99,7 @@ public sealed class MarketIntelligenceIntegrationTests(PostgreSqlDatabaseFixture
     [Fact]
     public async Task NewVersionAndRevocationHidePreviousEvidence()
     {
+        await ResetAsync();
         await using var db=database.CreateDbContext();
         var repo=Repo(db);
         await Approve(repo);
@@ -111,6 +118,7 @@ public sealed class MarketIntelligenceIntegrationTests(PostgreSqlDatabaseFixture
     [Fact]
     public async Task LatestExpiredEvidenceDoesNotFallBackToOldFacts()
     {
+        await ResetAsync();
         await using var db=database.CreateDbContext();
         var repo=Repo(db);
         await Approve(repo);
@@ -127,6 +135,7 @@ public sealed class MarketIntelligenceIntegrationTests(PostgreSqlDatabaseFixture
     [Fact]
     public async Task ConcurrentDuplicateImportCreatesOneRecord()
     {
+        await ResetAsync();
         await using var setup=database.CreateDbContext();
         await Approve(Repo(setup));
         var request=Import(Row());
@@ -143,6 +152,7 @@ public sealed class MarketIntelligenceIntegrationTests(PostgreSqlDatabaseFixture
     [Fact]
     public async Task AiQuotaIsAtomicAndRepeatedKeyDoesNotConsumeAnotherRequest()
     {
+        await ResetAsync();
         var key=Guid.NewGuid();
         async Task<int> Run(Guid id)
         {
@@ -163,6 +173,7 @@ public sealed class MarketIntelligenceIntegrationTests(PostgreSqlDatabaseFixture
     [Fact]
     public async Task ConcurrentDistinctAiRequestsReserveOnlyOneSlot()
     {
+        await ResetAsync();
         async Task<int> Run()
         {
             await using var db=database.CreateDbContext();

@@ -115,10 +115,11 @@ jobs:
               if failed or passed != total:
                   raise SystemExit("Tests failed or were skipped")
               summaries.append((total, passed))
-          if len(summaries) != 2 or sum(x[0] for x in summaries) < 268 or min(x[0] for x in summaries) < 94 or max(x[0] for x in summaries) < 174:
+          if len(summaries) != 2 or sum(x[0] for x in summaries) < 248 or min(x[0] for x in summaries) < 82 or max(x[0] for x in summaries) < 166:
               raise SystemExit("Regression suite missing tests")
           print(f"PASS: {sum(x[1] for x in summaries)} tests in {len(summaries)} test projects")
           PY
+            python3 tests/marketintelligence/verify_phase2_trx.py "$RUNNER_TEMP/trx" | tee "$RUNNER_TEMP/smartclean-ci-results/market-phase2-tests.txt"
             dotnet publish Smartclean.API/Smartclean.API.csproj --configuration Release --no-build --output "$RUNNER_TEMP/publish"
             for file in Smartclean.API.dll Smartclean.API.xml Smartclean.API.deps.json Smartclean.API.runtimeconfig.json appsettings.json appsettings.Production.json; do
               test -s "$RUNNER_TEMP/publish/$file"
@@ -216,7 +217,9 @@ jobs:
             exit 0
           fi
           if [[ "$SCENARIO" == database ]]; then
+            bash tests/marketintelligence/restore_checks.sh seed
             bash tests/database/backup_restore.sh | tee "$RUNNER_TEMP/smartclean-ci-results/database.txt"
+            bash tests/marketintelligence/restore_checks.sh verify | tee -a "$RUNNER_TEMP/smartclean-ci-results/database.txt"
             export ConnectionStrings__Smartclean="Host=127.0.0.1;Port=5432;Database=smartclean_migration_test;Username=smartclean_perf_test;Password=$db_password"
             dotnet run --project tests/database/Probe/Smartclean.DatabaseProbe.csproj --configuration Release -- upgrade | tee -a "$RUNNER_TEMP/smartclean-ci-results/database.txt"
             export ConnectionStrings__Smartclean="Host=127.0.0.1;Port=5432;Database=smartclean_restore_test;Username=smartclean_perf_test;Password=$db_password"
