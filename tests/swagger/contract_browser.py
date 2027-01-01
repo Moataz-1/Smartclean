@@ -7,6 +7,7 @@ import os
 import pathlib
 import re
 import sys
+from uuid import uuid4
 from urllib.parse import urlsplit
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -135,6 +136,7 @@ def run(browser):
     try:
         anonymous.open()
         anonymous.page.screenshot(path=str(OUTPUT / "01-swagger-overview.png"))
+        anonymous.call("Marktanalyse ohne Anmeldung", "GET", "/api/market-intelligence/catalog", 401)
         anonymous.call("Ohne Anmeldung", "GET", CONTRACTS, 401, params={"companyId": 1})
         anonymous.call("Mitarbeiterauswahl ohne Anmeldung", "GET", "/api/employees", 401)
     finally:
@@ -143,6 +145,7 @@ def run(browser):
     admin = Swagger(browser)
     try:
         admin.login("http-admin@example.invalid")
+        admin.call("Marktanalyse nur für SuperAdmin", "GET", "/api/market-intelligence/catalog", 403)
         address = {"street": "Test Street", "houseNumber": "10", "zipCode": "38518", "city": "Gifhorn"}
         _, h = admin.call("Unternehmen A erstellen", "POST", COMPANIES, 201,
                           body=dict(address, name="Swagger Vertragskunde A"))
@@ -698,12 +701,54 @@ def run(browser):
     finally:
         admin.close()
 
+def run_market(browser):
+    superadmin = Swagger(browser)
+    root = "/api/market-intelligence"
+    try:
+        superadmin.login("market-superadmin@example.invalid")
+        catalog, _ = superadmin.call("Marktgebiete und Quellen", "GET", root+"/catalog", 200)
+        assert catalog["regions"][0]["code"] == "gifhorn"
+        assert not any(x["enabled"] for x in catalog["sources"])
+        row = dict(organizationKey=str(uuid4()),siteKey=str(uuid4()),recordKey=str(uuid4()),
+                   name="Synthetische Swagger GmbH",sectorCode="sme",regionCode="gifhorn",
+                   siteLabel="Teststandort",city="Gifhorn",services="Büroreinigung",
+                   sourceReference="Fiktive Testquelle")
+        request = dict(sourceCode="synthetic",confirmSourceRights=True,rows=[row])
+        superadmin.call("Gesperrter Import", "POST", root+"/competitors/import", 403, body=request)
+        policy = dict(approved=True,retentionDays=10,termsReference="Testfreigabe",confirmSourceRights=True)
+        superadmin.call("Synthetische Quelle freigeben", "PUT", root+"/sources/{sourceCode}/policy", 204,
+                        params={"sourceCode":"synthetic"},body=policy)
+        result,_ = superadmin.call("Wettbewerber importieren", "POST", root+"/competitors/import", 200,body=request)
+        assert result["createdRecords"] == 1
+        result,_ = superadmin.call("Import wiederholen", "POST", root+"/competitors/import", 200,body=request)
+        assert result["repeatedRecords"] == 1
+        page,_ = superadmin.call("Wettbewerberübersicht", "GET", root+"/competitors", 200)
+        assert page["totalCount"] == 1 and page["data"][0]["name"] == row["name"]
+        org = page["data"][0]
+        sites,_ = superadmin.call("Wettbewerberstandorte", "GET", root+"/competitors/{id}/sites", 200,params={"id":org["id"]})
+        assert sites["totalCount"] == 1 and sites["data"][0]["regionCode"] == "gifhorn"
+        superadmin.call("Wettbewerber deaktivieren", "PUT", root+"/competitors/{id}/active", 204,
+                        params={"id":org["id"]},body={"active":False,"revision":org["revision"]})
+        superadmin.call("Veraltete Revision ablehnen", "PUT", root+"/competitors/{id}/active", 409,
+                        params={"id":org["id"]},body={"active":True,"revision":org["revision"]})
+        key=str(uuid4())
+        answer,_ = superadmin.call("Synthetische KI", "POST", root+"/ai/synthetic-test", 200,body={"idempotencyKey":key})
+        assert answer["status"] == "completed" and answer["finding"]["evidenceKey"] == "fixture-01"
+        superadmin.call("KI-Tageslimit", "POST", root+"/ai/synthetic-test", 429,body={"idempotencyKey":str(uuid4())})
+        superadmin.call("Quellenfreigabe entziehen", "PUT", root+"/sources/{sourceCode}/policy", 204,
+                        params={"sourceCode":"synthetic"},body=dict(policy,approved=False,confirmSourceRights=False))
+        page,_ = superadmin.call("Gesperrte Quelle ausgeblendet", "GET", root+"/competitors", 200)
+        assert page["totalCount"] == 0
+    finally:
+        superadmin.close()
+
 try:
     with sync_playwright() as playwright:
         channel = os.environ.get("SMARTCLEAN_SWAGGER_BROWSER_CHANNEL")
         browser = playwright.chromium.launch(headless=True, **({"channel": channel} if channel else {}))
         try:
             run(browser)
+            run_market(browser)
         finally:
             browser.close()
     print(f"PASS: {len(RESULTS)} actual Swagger UI Execute requests; every expected HTTP status and data assertion passed.", flush=True)

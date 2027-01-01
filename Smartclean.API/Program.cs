@@ -25,6 +25,8 @@ builder.WebHost.ConfigureKestrel(options =>
 builder.Services.AddApiServices(builder.Environment, builder.Configuration);
 builder.Services.AddInfrastructure(builder.Configuration);
 
+builder.Services.AddMarketIntelligence(builder.Environment, builder.Configuration);
+
 var app = builder.Build();
 
 await app.SeedApplicationDataAsync();

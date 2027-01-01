@@ -115,7 +115,7 @@ jobs:
               if failed or passed != total:
                   raise SystemExit("Tests failed or were skipped")
               summaries.append((total, passed))
-          if len(summaries) != 2 or sum(x[0] for x in summaries) < 248 or min(x[0] for x in summaries) < 82 or max(x[0] for x in summaries) < 166:
+          if len(summaries) != 2 or sum(x[0] for x in summaries) < 268 or min(x[0] for x in summaries) < 94 or max(x[0] for x in summaries) < 174:
               raise SystemExit("Regression suite missing tests")
           print(f"PASS: {sum(x[1] for x in summaries)} tests in {len(summaries)} test projects")
           PY
@@ -144,10 +144,13 @@ jobs:
           dotnet build Smartclean.API/Smartclean.API.csproj --configuration Release
           if [[ "$SCENARIO" == http || "$SCENARIO" == storage || "$SCENARIO" == swagger ]]; then export SMARTCLEAN_SEED_HTTP_CASES=true; fi
           if [[ "$SCENARIO" == database || "$SCENARIO" == swagger ]]; then export SMARTCLEAN_SEED_EMPLOYEE_CASES=true; fi
+          if [[ "$SCENARIO" == swagger ]]; then export SMARTCLEAN_SEED_MARKET_CASES=true; fi
           dotnet run --project tests/performance/Seed/Smartclean.PerformanceSeed.csproj --configuration Release
           if [[ "$SCENARIO" == swagger ]]; then
             export ASPNETCORE_ENVIRONMENT=Development
             export DOTNET_ENVIRONMENT=Development
+            export MarketIntelligence__AllowSyntheticImport=true
+            export MarketIntelligence__SyntheticDailyLimit=1
             dotnet run --project Smartclean.API/Smartclean.API.csproj --configuration Release --no-build --no-launch-profile > "$RUNNER_TEMP/smartclean-ci-api.log" 2>&1 &
             api_pid=$!
             ready=false
