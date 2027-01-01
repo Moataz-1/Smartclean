@@ -30,6 +30,7 @@ public sealed class GermanSwaggerLabels : IOperationFilter, ISchemaFilter
         "CleanCheckNotifications" => "Benachrichtigungen",
         "PublicReviews" => "Öffentliche Bewertungen",
         "Email" => "E-Mails",
+        "AuftragFinder" => "KI-Auftragssuche",
         "Error" => "Fehlermeldungen",
         "Products" => "Produkte",
         "UserManagement" => "Benutzerverwaltung",

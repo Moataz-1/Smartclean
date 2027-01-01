@@ -86,6 +86,15 @@ if (Environment.GetEnvironmentVariable("SMARTCLEAN_SEED_HTTP_CASES") == "true")
     }
 }
 
+if (Environment.GetEnvironmentVariable("SMARTCLEAN_SEED_AUFTRAG_CASES") == "true")
+{
+    var user = new AppUser { UserName = "auftrag-superadmin@example.invalid", Email = "auftrag-superadmin@example.invalid",
+        Name = "Synthetic Auftrag Finder SuperAdmin", EmailConfirmed = true, IsApproved = true, LockoutEnabled = true };
+    if (!(await users.CreateAsync(user, Required("SMARTCLEAN_PERF_PASSWORD"))).Succeeded ||
+        !(await users.AddToRoleAsync(user, AppRoles.SuperAdmin)).Succeeded)
+        throw new InvalidOperationException("Failed to provision synthetic Auftrag Finder test user.");
+}
+
 // Employee identity used only in the isolated CC-05 Swagger and restore scenarios.
 if (Environment.GetEnvironmentVariable("SMARTCLEAN_SEED_EMPLOYEE_CASES") == "true")
 {

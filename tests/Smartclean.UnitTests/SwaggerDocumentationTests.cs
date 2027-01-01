@@ -55,7 +55,7 @@ public sealed class SwaggerDocumentationTests
             {
                 "Benutzerkonto", "Warenkorb", "Produktkategorien",
                 "Reinigungsstandorte", "Unternehmen", "Verträge", "Vertragsfinanzen",
-                "E-Mails", "Fehlermeldungen", "Produkte", "Benutzerverwaltung", "Mitarbeiterzuordnungen", "Standortzugriff", "Reinigungspläne", "Reinigungsdurchführung", "Standortbewertungen", "Öffentliche Bewertungen", "Reklamationen", "Büro-Zustandsprüfung", "Monatsberichte", "Mitarbeiterprämien", "Benachrichtigungen", "CleanCheck-Übersicht", "Unternehmensverlauf"
+                "E-Mails", "Fehlermeldungen", "Produkte", "Benutzerverwaltung", "Mitarbeiterzuordnungen", "Standortzugriff", "Reinigungspläne", "Reinigungsdurchführung", "Standortbewertungen", "Öffentliche Bewertungen", "Reklamationen", "Büro-Zustandsprüfung", "Monatsberichte", "Mitarbeiterprämien", "Benachrichtigungen", "CleanCheck-Übersicht", "Unternehmensverlauf", "KI-Auftragssuche"
             };
             var tag = Assert.Single(item.Operation.Tags);
             Assert.Contains(tag.Name, allowedTags);
