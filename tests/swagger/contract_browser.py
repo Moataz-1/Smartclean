@@ -698,12 +698,73 @@ def run(browser):
     finally:
         admin.close()
 
+def run_pricing(browser):
+    import uuid
+    root = "/api/pricing-agent"
+    visitor = Swagger(browser)
+    try:
+        visitor.call("Pricing erfordert Anmeldung", "GET", root+"/profile", 401)
+        visitor.login("http-admin@example.invalid")
+        visitor.call("Pricing nur SuperAdmin", "GET", root+"/profile", 403)
+    finally:
+        visitor.close()
+    admin = Swagger(browser)
+    try:
+        admin.login("pricing-superadmin@example.invalid")
+        profile, _ = admin.call("Keine vorgegebenen Geschäftspreise", "GET", root+"/profile", 200)
+        assert profile["revision"] == 0 and profile["introductionHourlyNet"] is None
+        scenario = dict(recordKey=str(uuid.uuid4()),profileRevision=0,title="Fiktives Büro",rateMode="intro",manualHourlyNet=None,
+                        scopeKey="office-a",region="gifhorn",service="office",materialsIncluded=True,travelIncluded=True,
+                        monthlyTravelCost=20,monthlyEquipmentCost=0,monthlyAdministrationCost=20,monthlyOtherCost=0,inputsConfirmed=True,
+                        tasks=[dict(code="base",label="Boden",unit="hour",isExtra=False,quantityPerVisit=2,visitsPerMonth=10,
+                                    minutesPerUnit=60,directCostNetPerUnit=1,extraPriceNetPerUnit=None)])
+        preview, _ = admin.call("Fehlende Preise bleiben offen", "POST", root+"/calculations/preview", 200, body=scenario)
+        assert preview["state"] == "incomplete" and preview["proposedNet"] is None
+        today = datetime.now(ZoneInfo("Europe/Berlin")).date().isoformat()
+        update = dict(revision=0,grossHourlyWage=15,employerCostPercent=20,productiveTimePercent=90,reservePercent=0,
+                      minimumMarginPercent=10,targetMarginPercent=20,introductionHourlyNet=30,standardHourlyNet=35,
+                      wageVerifiedOn=today,wageEvidenceReference="test-wage")
+        profile, _ = admin.call("Fiktive Preisparameter versionieren", "PUT", root+"/profile", 200, body=update)
+        assert profile["revision"] == 1
+        admin.call("Veraltete Profilrevision", "PUT", root+"/profile", 409, body=update)
+        scenario["profileRevision"] = 1
+        preview, _ = admin.call("Monatliche Basis kalkulieren", "POST", root+"/calculations/preview", 200, body=scenario)
+        assert preview["state"] == "ready" and preview["totalCostNet"] == 460 and preview["proposedNet"] == 600
+        calc, _ = admin.call("Kalkulationsentwurf speichern", "POST", root+"/calculations", 200, body=scenario)
+        assert calc["decision"] == "draft"
+        repeated, _ = admin.call("Kalkulationskennung idempotent", "POST", root+"/calculations", 200, body=scenario)
+        assert repeated["id"] == calc["id"]
+        params = {"id":calc["id"]}
+        decision, _ = admin.call("Manuelle Freigabe ohne Versand", "PUT", root+"/calculations/{id}/decision", 200,
+                                 params=params,body={"decision":"approved","reason":"Manuell geprüft"})
+        assert decision["decision"] == "approved"
+        offer_ids=[]
+        for name, price in (("a",29),("b",32),("c",35)):
+            offer=dict(recordKey=str(uuid.uuid4()),companyKey=name,companyName="Fiktiv "+name,region="gifhorn",service="office",scopeKey="office-a",
+                       sourceReference="test-quote",observedOn=today,validUntil=None,currency="EUR",basis="hour",amount=price,taxBasis="net",vatPercent=None,
+                       monthlyPersonHours=20,monthlyVisits=10,monthlyUnits=100,minimumHoursPerVisit=0,
+                       materialsIncluded=True,travelIncluded=True,extraTravelNetPerVisit=None,extraMaterialsNetPerMonth=None,
+                       ratingStars=None,ratingCount=None,ratingObservedOn=None,ratingSourceReference=None,extras=[],issues=[])
+            saved, _ = admin.call("Fiktives Konkurrenzangebot "+name, "POST", root+"/offers", 200, body=offer)
+            offer_ids.append(saved["offer"]["recordKey"])
+        compare=dict(region="gifhorn",service="office",scopeKey="office-a",materialsIncluded=True,travelIncluded=True,maxAgeDays=90)
+        result, _ = admin.call("Drei vergleichbare Angebote", "POST", root+"/market/compare", 200, body=compare)
+        assert result["comparableCompanies"] == 3 and result["medianHourlyNet"] == 32
+        result, _ = admin.call("Preisempfehlung ohne Preisänderung", "GET", root+"/calculations/{id}/recommendation", 200, params=params)
+        assert result["marketMedianHourlyNet"] == 32 and result["baseHourlyNet"] == 30
+        admin.call("Angebot zurückziehen", "PUT", root+"/offers/{id}/withdraw", 204, params={"id":offer_ids[0]})
+        result, _ = admin.call("Kein Median bei zu kleiner Stichprobe", "POST", root+"/market/compare", 200, body=compare)
+        assert result["comparableCompanies"] == 2 and result["medianHourlyNet"] is None
+    finally:
+        admin.close()
+
 try:
     with sync_playwright() as playwright:
         channel = os.environ.get("SMARTCLEAN_SWAGGER_BROWSER_CHANNEL")
         browser = playwright.chromium.launch(headless=True, **({"channel": channel} if channel else {}))
         try:
             run(browser)
+            run_pricing(browser)
         finally:
             browser.close()
     print(f"PASS: {len(RESULTS)} actual Swagger UI Execute requests; every expected HTTP status and data assertion passed.", flush=True)

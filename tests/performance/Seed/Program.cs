@@ -86,6 +86,15 @@ if (Environment.GetEnvironmentVariable("SMARTCLEAN_SEED_HTTP_CASES") == "true")
     }
 }
 
+if (Environment.GetEnvironmentVariable("SMARTCLEAN_SEED_PRICING_CASES") == "true")
+{
+    var user = new AppUser { UserName = "pricing-superadmin@example.invalid", Email = "pricing-superadmin@example.invalid",
+        Name = "Synthetic Pricing SuperAdmin", EmailConfirmed = true, IsApproved = true, LockoutEnabled = true };
+    if (!(await users.CreateAsync(user, Required("SMARTCLEAN_PERF_PASSWORD"))).Succeeded ||
+        !(await users.AddToRoleAsync(user, AppRoles.SuperAdmin)).Succeeded)
+        throw new InvalidOperationException("Failed to provision synthetic Pricing test user.");
+}
+
 // Employee identity used only in the isolated CC-05 Swagger and restore scenarios.
 if (Environment.GetEnvironmentVariable("SMARTCLEAN_SEED_EMPLOYEE_CASES") == "true")
 {
