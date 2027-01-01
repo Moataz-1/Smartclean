@@ -7,6 +7,7 @@ import os
 import pathlib
 import re
 import sys
+from uuid import uuid4
 from urllib.parse import urlsplit
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -135,6 +136,7 @@ def run(browser):
     try:
         anonymous.open()
         anonymous.page.screenshot(path=str(OUTPUT / "01-swagger-overview.png"))
+        anonymous.call("Marktanalyse ohne Anmeldung", "GET", "/api/market-intelligence/catalog", 401)
         anonymous.call("Ohne Anmeldung", "GET", CONTRACTS, 401, params={"companyId": 1})
         anonymous.call("Mitarbeiterauswahl ohne Anmeldung", "GET", "/api/employees", 401)
     finally:
@@ -143,6 +145,7 @@ def run(browser):
     admin = Swagger(browser)
     try:
         admin.login("http-admin@example.invalid")
+        admin.call("Marktanalyse nur für SuperAdmin", "GET", "/api/market-intelligence/catalog", 403)
         address = {"street": "Test Street", "houseNumber": "10", "zipCode": "38518", "city": "Gifhorn"}
         _, h = admin.call("Unternehmen A erstellen", "POST", COMPANIES, 201,
                           body=dict(address, name="Swagger Vertragskunde A"))
@@ -698,12 +701,108 @@ def run(browser):
     finally:
         admin.close()
 
+def run_market(browser):
+    superadmin = Swagger(browser)
+    root = "/api/market-intelligence"
+    try:
+        superadmin.login("market-superadmin@example.invalid")
+        catalog, _ = superadmin.call("Marktgebiete und Quellen", "GET", root+"/catalog", 200)
+        assert catalog["regions"][0]["code"] == "gifhorn"
+        assert not any(x["enabled"] for x in catalog["sources"])
+        row = dict(organizationKey=str(uuid4()),siteKey=str(uuid4()),recordKey=str(uuid4()),
+                   name="Synthetische Swagger GmbH",sectorCode="sme",regionCode="gifhorn",
+                   siteLabel="Teststandort",city="Gifhorn",services="Büroreinigung",
+                   sourceReference="Fiktive Testquelle")
+        request = dict(sourceCode="synthetic",confirmSourceRights=True,rows=[row])
+        superadmin.call("Gesperrter Import", "POST", root+"/competitors/import", 403, body=request)
+        policy = dict(approved=True,retentionDays=10,termsReference="Testfreigabe",confirmSourceRights=True,allowDerivedAnalysis=True)
+        superadmin.call("Synthetische Quelle freigeben", "PUT", root+"/sources/{sourceCode}/policy", 204,
+                        params={"sourceCode":"synthetic"},body=policy)
+        result,_ = superadmin.call("Wettbewerber importieren", "POST", root+"/competitors/import", 200,body=request)
+        assert result["createdRecords"] == 1
+        result,_ = superadmin.call("Import wiederholen", "POST", root+"/competitors/import", 200,body=request)
+        assert result["repeatedRecords"] == 1
+        csv = "organizationKey,siteKey,recordKey,name,sectorCode,regionCode,siteLabel,city,website,services,sourceReference\n"
+        csv += ",".join(str(row.get(k, "")) for k in ("organizationKey","siteKey","recordKey","name","sectorCode","regionCode","siteLabel","city","website","services","sourceReference"))
+        csv_request = dict(sourceCode="synthetic",confirmSourceRights=True,csv=csv)
+        preview,_ = superadmin.call("CSV prüfen", "POST", root+"/competitors/csv-preview", 200,body=csv_request)
+        assert len(preview["rows"]) == 1 and preview["rows"][0]["recordKey"] == row["recordKey"]
+        imported,_ = superadmin.call("CSV idempotent importieren", "POST", root+"/competitors/csv-import", 200,body=csv_request)
+        assert imported["repeatedRecords"] == 1
+        page,_ = superadmin.call("Wettbewerberübersicht", "GET", root+"/competitors", 200)
+        assert page["totalCount"] == 1 and page["data"][0]["name"] == row["name"]
+        org = page["data"][0]
+        sites,_ = superadmin.call("Wettbewerberstandorte", "GET", root+"/competitors/{id}/sites", 200,params={"id":org["id"]})
+        assert sites["totalCount"] == 1 and sites["data"][0]["regionCode"] == "gifhorn"
+        superadmin.call("Wettbewerber deaktivieren", "PUT", root+"/competitors/{id}/active", 204,
+                        params={"id":org["id"]},body={"active":False,"revision":org["revision"]})
+        superadmin.call("Veraltete Revision ablehnen", "PUT", root+"/competitors/{id}/active", 409,
+                        params={"id":org["id"]},body={"active":True,"revision":org["revision"]})
+        key=str(uuid4())
+        answer,_ = superadmin.call("Synthetische KI", "POST", root+"/ai/synthetic-test", 200,body={"idempotencyKey":key})
+        assert answer["status"] == "completed" and answer["finding"]["evidenceKey"] == "fixture-01"
+        superadmin.call("KI-Tageslimit", "POST", root+"/ai/synthetic-test", 429,body={"idempotencyKey":str(uuid4())})
+        now = datetime.now(ZoneInfo("Europe/Berlin"))
+        def evidence(organization, site):
+            return dict(organizationId=organization,siteId=site,recordKey=str(uuid4()),sourceCode="synthetic",
+                        confirmSourceRights=True,sourceReference="Fiktiver strukturierter Nachweis",observedAt=now.isoformat())
+        signal = dict(evidence=evidence(org["id"],sites["data"][0]["id"]),stars=3,categories=["quality","communication"])
+        recorded,_ = superadmin.call("Bewertung erfassen", "POST", root+"/reviews", 200,body=signal)
+        review_page,_ = superadmin.call("Bewertung mit Beleg", "GET", root+"/reviews", 200)
+        assert review_page["data"][0]["evidenceId"] == recorded["id"]
+        analysis,_ = superadmin.call("Marktanalyse", "GET", root+"/analysis", 200,
+            query={"from":str(now.date()-timedelta(days=1)), "toExclusive":str(now.date()+timedelta(days=1)), "regionCode":"gifhorn"})
+        assert analysis["reviewSampleSize"] == 1 and len(analysis["categories"]) == 2
+        offer = dict(evidence=evidence(org["id"],sites["data"][0]["id"]),service="Fiktive Büroreinigung",
+            amount=500,currency="EUR",taxBasis="net",priceBasis="month",interval="monthly",areaSquareMeters=100,contractMonths=6)
+        superadmin.call("Vergleichsangebot erfassen", "POST", root+"/offers", 200,body=offer)
+        offers,_ = superadmin.call("Vergleichsangebote anzeigen", "GET", root+"/offers", 200)
+        assert offers["data"][0]["amount"] == 500
+        lead_row = dict(row,organizationKey=str(uuid4()),siteKey=str(uuid4()),recordKey=str(uuid4()),
+            name="Fiktiver Akquise-Kandidat", website="https://lead.example.invalid")
+        superadmin.call("Akquise-Kandidat importieren", "POST", root+"/leads/import", 200,
+            body=dict(sourceCode="synthetic",confirmSourceRights=True,rows=[lead_row]))
+        leads,_ = superadmin.call("Akquise-Kandidaten priorisieren", "GET", root+"/leads", 200)
+        assert leads["uniqueCompanies"] == 1 and leads["data"][0]["score"]["total"] == 60
+        lead = leads["data"][0]
+        assessment = dict(evidence=evidence(lead["organizationId"],lead["siteId"]),need="confirmed",capacityFit="fit",
+            publicBusinessEmail="office@example.invalid",confirmBusinessContactRights=True)
+        superadmin.call("Beleggestützte Bedarfseinstufung", "POST", root+"/leads/{leadId}/assessments", 200,
+            params={"leadId":lead["id"]},body=assessment)
+        scored,_ = superadmin.call("Score mit fünf Teilwerten", "GET", root+"/leads", 200)
+        assert scored["data"][0]["score"]["total"] == 100
+        superadmin.call("Akquise-Status dokumentieren", "PUT", root+"/leads/{leadId}/status", 204,
+            params={"leadId":lead["id"]},body=dict(status="verified",revision=0,contactBlocked=False,reason="Geprüft"))
+        history,_ = superadmin.call("Akquise-Historie", "GET", root+"/leads/{leadId}/history", 200,
+            params={"leadId":lead["id"]})
+        assert history["totalCount"] == 2
+        report,_ = superadmin.call("Monatsbericht Marktanalyse", "GET", root+"/reports", 200,
+            query={"period":"month","start":str(now.date().replace(day=1)),"regionCode":"gifhorn"})
+        assert report["verifiedCompanies"] == 1 and report["highPriorityCompanies"] == 1
+        config,_ = superadmin.call("Wochenplan standardmäßig aus", "GET", root+"/schedule", 200)
+        assert config["enabled"] is False
+        superadmin.call("Wochenplan konfigurieren", "PUT", root+"/schedule", 204,
+            body={"enabled":False,"weekday":1,"hour":9})
+        superadmin.call("Deaktivierter Wochenlauf", "POST", root+"/schedule/run", 204)
+        superadmin.call("Aufbewahrung gültiger Daten prüfen", "POST", root+"/retention", 200)
+        superadmin.call("Quellenfreigabe entziehen", "PUT", root+"/sources/{sourceCode}/policy", 204,
+                        params={"sourceCode":"synthetic"},body=dict(policy,approved=False,confirmSourceRights=False))
+        page,_ = superadmin.call("Gesperrte Quelle ausgeblendet", "GET", root+"/competitors", 200)
+        assert page["totalCount"] == 0
+        hidden,_ = superadmin.call("Widerruf blendet Marktbelege aus", "GET", root+"/reviews", 200)
+        assert hidden["totalCount"] == 0
+        purged,_ = superadmin.call("Widerrufenen Testbestand löschen", "POST", root+"/retention", 200)
+        assert purged["evidenceRemoved"] >= 5
+    finally:
+        superadmin.close()
+
 try:
     with sync_playwright() as playwright:
         channel = os.environ.get("SMARTCLEAN_SWAGGER_BROWSER_CHANNEL")
         browser = playwright.chromium.launch(headless=True, **({"channel": channel} if channel else {}))
         try:
             run(browser)
+            run_market(browser)
         finally:
             browser.close()
     print(f"PASS: {len(RESULTS)} actual Swagger UI Execute requests; every expected HTTP status and data assertion passed.", flush=True)

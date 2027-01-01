@@ -1,0 +1,57 @@
+name: Market Intelligence phase 1 schema design
+on:
+  push:
+    branches: ['ai-market-intelligence*']
+    paths:
+      - 'docs/market-intelligence/**'
+      - 'tests/marketintelligence/**'
+      - '.github/workflows/mi-phase1-schema.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/market-intelligence/**'
+      - 'tests/marketintelligence/**'
+      - '.github/workflows/mi-phase1-schema.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mi-phase1-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  schema-design:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Validate isolated PostgreSQL schema design (synthetic only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --check HEAD^ HEAD -- docs/market-intelligence tests/marketintelligence .github/workflows/mi-phase1-schema.yml
+          container=smartclean-mi-design
+          trap 'docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          docker run --rm -d --name "$container" -e POSTGRES_PASSWORD="$password" -e POSTGRES_DB=smartclean_market_design_test postgres:16
+          for i in {1..30}; do
+            if docker exec "$container" pg_isready -U postgres -d smartclean_market_design_test -h 127.0.0.1; then break; fi
+            sleep 2
+          done
+          docker exec "$container" pg_isready -U postgres -d smartclean_market_design_test -h 127.0.0.1
+          # Refuse the wrong database, even in the disposable container.
+          if docker exec -i "$container" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < tests/marketintelligence/schema.sql > "$RUNNER_TEMP/mi-guard.log" 2>&1; then
+            echo "Incorrect database accepted"
+            exit 1
+          fi
+          grep -q 'restricted to smartclean_market_design_test' "$RUNNER_TEMP/mi-guard.log"
+          test "$(docker exec "$container" psql -X -Atqc "SELECT count(*) FROM pg_namespace WHERE nspname='marketintelligence'" -U postgres -d postgres)" = 0
+          echo "PASS: wrong-database guard"
+          docker exec -i "$container" psql -X -v ON_ERROR_STOP=1 -U postgres -d smartclean_market_design_test < tests/marketintelligence/schema.sql
+          docker exec -i "$container" psql -X -v ON_ERROR_STOP=1 -U postgres -d smartclean_market_design_test < tests/marketintelligence/schema_checks.sql 2>&1 | tee "$RUNNER_TEMP/mi-schema-results.txt"
+          # Prevent a zero-test false green.
+          test "$(grep -c 'NOTICE:  PASS:' "$RUNNER_TEMP/mi-schema-results.txt")" -eq 51
+          echo "PASS: PostgreSQL design and synthetic integrity checks"

@@ -86,6 +86,20 @@ if (Environment.GetEnvironmentVariable("SMARTCLEAN_SEED_HTTP_CASES") == "true")
     }
 }
 
+// Restricted to the disposable Swagger CI fixture.
+if (Environment.GetEnvironmentVariable("SMARTCLEAN_SEED_MARKET_CASES") == "true")
+{
+    const string marketEmail = "market-superadmin@example.invalid";
+    var marketAdmin = new AppUser
+    {
+        UserName = marketEmail, Email = marketEmail, Name = "Synthetic Market SuperAdmin",
+        EmailConfirmed = true, IsApproved = true, LockoutEnabled = true
+    };
+    if (!(await users.CreateAsync(marketAdmin, Required("SMARTCLEAN_PERF_PASSWORD"))).Succeeded ||
+        !(await users.AddToRoleAsync(marketAdmin, AppRoles.SuperAdmin)).Succeeded)
+        throw new InvalidOperationException("Failed to provision synthetic market administrator.");
+}
+
 // Employee identity used only in the isolated CC-05 Swagger and restore scenarios.
 if (Environment.GetEnvironmentVariable("SMARTCLEAN_SEED_EMPLOYEE_CASES") == "true")
 {

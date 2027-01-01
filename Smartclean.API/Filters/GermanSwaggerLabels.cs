@@ -9,6 +9,7 @@ public sealed class GermanSwaggerLabels : IOperationFilter, ISchemaFilter
 {
     public static string ControllerTag(string? controller) => controller switch
     {
+        "MarketIntelligence" => "KI-Marktanalyse",
         "Account" => "Benutzerkonto",
         "Basket" => "Warenkorb",
         "Categorys" => "Produktkategorien",
@@ -39,6 +40,28 @@ public sealed class GermanSwaggerLabels : IOperationFilter, ISchemaFilter
     private static readonly IReadOnlyDictionary<string, string> Fields =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
+            ["sourceCode"] = "Kennung der freigegebenen Datenquelle.",
+            ["allowDerivedAnalysis"] = "Erlaubnis zur lokalen Ableitung aus explizit freigegebenen synthetischen Daten.",
+            ["categories"] = "Geprüfte Kategorien eines fiktiven negativen Bewertungssignals.",
+            ["confirmBusinessContactRights"] = "Bestätigung der konkreten Rechte an den fiktiven Geschäftskontakten.",
+            ["toExclusive"] = "Exklusives Ende des Analysezeitraums in Europe/Berlin.",
+            ["leadId"] = "Kennung des Standort-Akquise-Kandidaten.",
+            ["contactBlocked"] = "Dauerhafte Kontaktsperre bei dokumentiertem Widerspruch.",
+            ["taxBasis"] = "Steuerbasis net, gross oder unknown; nicht vermischen.",
+            ["priceBasis"] = "Vergleichbare Preisbasis pro Stunde, Monat, Besuch, Fläche oder Festpreis.",
+            ["capacityFit"] = "Belegte Kapazitätspassung fit, not_fit oder unknown.",
+            ["publicBusinessEmail"] = "Fiktive freigegebene Geschäftsadresse mit .invalid-Domain.",
+            ["publicBusinessPhone"] = "Fiktive freigegebene Telefonnummer im Testformat.",
+            ["organizationKey"] = "Stabile UUID des Unternehmens in der Quelle.",
+            ["siteKey"] = "Stabile UUID des Standorts.",
+            ["recordKey"] = "UUID der unveränderlichen Erfassung.",
+            ["sourceReference"] = "Herkunftsnachweis; kein automatischer Abruf.",
+            ["regionCode"] = "Kennung des Suchgebiets.",
+            ["sectorCode"] = "Kennung der Branche.",
+            ["retentionDays"] = "Aufbewahrung und Freigabe in Tagen (1–90).",
+            ["confirmSourceRights"] = "Bestätigung der konkreten Nutzungsrechte.",
+            ["termsReference"] = "Dokumentation der geprüften Quellenrechte.",
+            ["csv"] = "Kommagetrennte Daten mit fester Kopfzeile (maximal 50 Datensätze).",
             ["fromDate"] = "Erster deutscher Kalendertag des Verlaufs (einschließlich).",
             ["toDate"] = "Letzter deutscher Kalendertag des Verlaufs (einschließlich).",
             ["reportId"] = "Kennung des archivierten Monatsberichts.",
@@ -184,6 +207,12 @@ public sealed class GermanSwaggerLabels : IOperationFilter, ISchemaFilter
     private static readonly IReadOnlyDictionary<string, string> SchemaTitles =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["MarketImportRequest"] = "Wettbewerberimport",
+            ["MarketImportRow"] = "Geschäftsdaten mit Herkunft",
+            ["MarketCsvRequest"] = "CSV-Import",
+            ["MarketPolicyRequest"] = "Quellenfreigabe",
+            ["MarketCompetitorStatus"] = "Wettbewerberstatus",
+            ["MarketAiRequest"] = "Synthetische KI-Testanfrage",
             ["LoginDTO"] = "Anmeldedaten",
             ["RegisterDTO"] = "Registrierungsdaten",
             ["ActiveAcountDTO"] = "E-Mail-Bestätigung",

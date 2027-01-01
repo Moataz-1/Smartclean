@@ -8,6 +8,7 @@ on:
       - task-25-redis-jobs-reliability
       - task-26-persistent-storage
       - 'cc-*'
+      - 'ai-market-intelligence*'
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -118,6 +119,7 @@ jobs:
               raise SystemExit("Regression suite missing tests")
           print(f"PASS: {sum(x[1] for x in summaries)} tests in {len(summaries)} test projects")
           PY
+            python3 tests/marketintelligence/verify_phase2_trx.py "$RUNNER_TEMP/trx" | tee "$RUNNER_TEMP/smartclean-ci-results/market-phase2-tests.txt"
             dotnet publish Smartclean.API/Smartclean.API.csproj --configuration Release --no-build --output "$RUNNER_TEMP/publish"
             for file in Smartclean.API.dll Smartclean.API.xml Smartclean.API.deps.json Smartclean.API.runtimeconfig.json appsettings.json appsettings.Production.json; do
               test -s "$RUNNER_TEMP/publish/$file"
@@ -143,10 +145,13 @@ jobs:
           dotnet build Smartclean.API/Smartclean.API.csproj --configuration Release
           if [[ "$SCENARIO" == http || "$SCENARIO" == storage || "$SCENARIO" == swagger ]]; then export SMARTCLEAN_SEED_HTTP_CASES=true; fi
           if [[ "$SCENARIO" == database || "$SCENARIO" == swagger ]]; then export SMARTCLEAN_SEED_EMPLOYEE_CASES=true; fi
+          if [[ "$SCENARIO" == swagger ]]; then export SMARTCLEAN_SEED_MARKET_CASES=true; fi
           dotnet run --project tests/performance/Seed/Smartclean.PerformanceSeed.csproj --configuration Release
           if [[ "$SCENARIO" == swagger ]]; then
             export ASPNETCORE_ENVIRONMENT=Development
             export DOTNET_ENVIRONMENT=Development
+            export MarketIntelligence__AllowSyntheticImport=true
+            export MarketIntelligence__SyntheticDailyLimit=1
             dotnet run --project Smartclean.API/Smartclean.API.csproj --configuration Release --no-build --no-launch-profile > "$RUNNER_TEMP/smartclean-ci-api.log" 2>&1 &
             api_pid=$!
             ready=false
@@ -212,7 +217,9 @@ jobs:
             exit 0
           fi
           if [[ "$SCENARIO" == database ]]; then
+            bash tests/marketintelligence/restore_checks.sh seed
             bash tests/database/backup_restore.sh | tee "$RUNNER_TEMP/smartclean-ci-results/database.txt"
+            bash tests/marketintelligence/restore_checks.sh verify | tee -a "$RUNNER_TEMP/smartclean-ci-results/database.txt"
             export ConnectionStrings__Smartclean="Host=127.0.0.1;Port=5432;Database=smartclean_migration_test;Username=smartclean_perf_test;Password=$db_password"
             dotnet run --project tests/database/Probe/Smartclean.DatabaseProbe.csproj --configuration Release -- upgrade | tee -a "$RUNNER_TEMP/smartclean-ci-results/database.txt"
             export ConnectionStrings__Smartclean="Host=127.0.0.1;Port=5432;Database=smartclean_restore_test;Username=smartclean_perf_test;Password=$db_password"
