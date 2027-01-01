@@ -1,4 +1,4 @@
-﻿using Smartclean.API.Extensions;
+using Smartclean.API.Extensions;
 using Smartclean.infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -24,6 +24,7 @@ builder.WebHost.ConfigureKestrel(options =>
 
 builder.Services.AddApiServices(builder.Environment, builder.Configuration);
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddPricingAgent(builder.Environment, builder.Configuration);
 
 var app = builder.Build();
 

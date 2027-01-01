@@ -2,6 +2,7 @@ name: Smartclean CI quality gates
 on:
   push:
     branches:
+      - 'ai-pricing-agent*'
       - main
       - task-23-ci-quality-gates
       - task-24-database-recovery
@@ -105,6 +106,7 @@ jobs:
             python3 - "$RUNNER_TEMP/trx" <<'PY' | tee "$RUNNER_TEMP/smartclean-ci-results/test-summary.txt"
           import pathlib, sys, xml.etree.ElementTree as ET
           summaries = []
+          pricing_tests = 0
           for path in pathlib.Path(sys.argv[1]).glob("*.trx"):
               root = ET.parse(path).getroot()
               counters = root.find(".//{*}Counters")
@@ -114,8 +116,12 @@ jobs:
               if failed or passed != total:
                   raise SystemExit("Tests failed or were skipped")
               summaries.append((total, passed))
-          if len(summaries) != 2 or sum(x[0] for x in summaries) < 248 or min(x[0] for x in summaries) < 82 or max(x[0] for x in summaries) < 166:
+              pricing_tests += sum("PricingAgentIntegrationTests." in x.attrib.get("testName","") or "PricingRulesTests." in x.attrib.get("testName","") for x in root.findall(".//{*}UnitTestResult"))
+          if len(summaries) != 2 or sum(x[0] for x in summaries) < 264 or min(x[0] for x in summaries) < 82 or max(x[0] for x in summaries) < 166:
               raise SystemExit("Regression suite missing tests")
+          if pricing_tests < 16:
+              raise SystemExit("Pricing Agent tests missing")
+          print(f"PASS: {pricing_tests} Pricing Agent tests")
           print(f"PASS: {sum(x[1] for x in summaries)} tests in {len(summaries)} test projects")
           PY
             dotnet publish Smartclean.API/Smartclean.API.csproj --configuration Release --no-build --output "$RUNNER_TEMP/publish"
@@ -143,10 +149,12 @@ jobs:
           dotnet build Smartclean.API/Smartclean.API.csproj --configuration Release
           if [[ "$SCENARIO" == http || "$SCENARIO" == storage || "$SCENARIO" == swagger ]]; then export SMARTCLEAN_SEED_HTTP_CASES=true; fi
           if [[ "$SCENARIO" == database || "$SCENARIO" == swagger ]]; then export SMARTCLEAN_SEED_EMPLOYEE_CASES=true; fi
+          if [[ "$SCENARIO" == swagger ]]; then export SMARTCLEAN_SEED_PRICING_CASES=true; fi
           dotnet run --project tests/performance/Seed/Smartclean.PerformanceSeed.csproj --configuration Release
           if [[ "$SCENARIO" == swagger ]]; then
             export ASPNETCORE_ENVIRONMENT=Development
             export DOTNET_ENVIRONMENT=Development
+            export PricingAgent__AllowSynthetic=true
             dotnet run --project Smartclean.API/Smartclean.API.csproj --configuration Release --no-build --no-launch-profile > "$RUNNER_TEMP/smartclean-ci-api.log" 2>&1 &
             api_pid=$!
             ready=false
