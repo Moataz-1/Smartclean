@@ -8,6 +8,7 @@ on:
       - task-25-redis-jobs-reliability
       - task-26-persistent-storage
       - 'cc-*'
+      - 'ai-market-intelligence*'
   pull_request:
     branches: [main]
   workflow_dispatch:

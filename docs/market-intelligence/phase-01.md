@@ -133,3 +133,5 @@ erDiagram
 4. Phase-2-Umsetzung erst nach Rückmeldung; vor Produktion insbesondere Freigabe tatsächlich nutzbarer automatischer Quellen und Live-Provider/Datenschutzprüfung.
 
 Noch offene externe Abhängigkeit: keine automatisch abrufbare Quelle mit umfassenden, speicher- und KI-auswertbaren fremden Google-Rezensionen freigegeben. Die erste funktionsfähige Stufe basiert auf erlaubtem Import und synthetischen Fixtures, nicht auf einem Google-Scraper. Echtbetrieb benötigt die in sources.md beschriebenen Freigaben. Produktivrechte für einzelne Quellen, Aufbewahrungsdauer und konkretes Budget bewusst nicht ohne Betreiberfreigabe festgelegt.
+
+Erste Designprüfung auf Commit `94f09fe`: PostgreSQL 16, 51 synthetische Schema-Assertions und zusätzlicher Wrong-Database-Guard erfolgreich. Die erneute Prüfung mit Aktivierung der bestehenden allgemeinen CI für den neuen Branch bleibt erforderlich. Die reguläre Backend-CI stammt unverändert aus `main` (nur Branch-Filter hinzugefügt); keine Übernahme aus dem separaten E-Mail-PR.
