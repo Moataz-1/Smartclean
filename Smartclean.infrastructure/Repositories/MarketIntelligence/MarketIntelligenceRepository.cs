@@ -228,7 +228,7 @@ public sealed partial class MarketIntelligenceRepository(
                     INSERT INTO marketintelligence.source_identities
                         (source_id,external_key,source_policy_id,organization_id,expires_at_utc)
                     VALUES (@source,@key,@policy,@org,now()+make_interval(days=>@days));
-                        """,ct,("source",sourceId),("key",externalKey),("policy",policy.PolicyId),("org",orgId),("days",policy.RetentionDays));
+                    """,ct,("source",sourceId),("key",externalKey),("policy",policy.PolicyId),("org",orgId),("days",policy.RetentionDays));
             }
             if (competitor && await Scalar(c,tx,"SELECT EXISTS(SELECT 1 FROM marketintelligence.leads WHERE organization_id=@org)",
                 ct,("org",orgId)) is true) throw Conflict("Akquise-Kandidat wird nicht automatisch als Wettbewerber aufgenommen.");
